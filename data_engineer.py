@@ -1255,8 +1255,8 @@ def _c360_grouped_preview_html(frame):
         ("Technographic & Spend", ("#0c766f", "#e4f8f4", [
             "Marketing / CRM Platforms", "AdTech Platforms", "E-commerce Technology",
             "Advertising Pixels / Tags", "Digital Presence / Channels", "Tech Stack",
-            "Estimated Annual Marketing Spend (USD)", "Estimated Annual Marketing Spend Range (USD)",
-            "Estimated Annual Advertising Spend (USD)", "Estimated Annual Advertising Spend Range (USD)",
+            "Annual Marketing Spend (USD)", "Annual Marketing Spend Range (USD)",
+            "Annual Advertising Spend (USD)", "Annual Advertising Spend Range (USD)",
             "Advertising Spend Tier",
         ])),
         ("Intent Signals", ("#a15d0a", "#fff4dc", [
