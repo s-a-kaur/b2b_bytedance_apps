@@ -1349,7 +1349,7 @@ def data_engineer_page():
     customer360_df = pd.DataFrame()
     uploaded_batch_df = st.session_state.get("uploaded_df")
 
-    simulate_time_per_step = 0.35
+    simulate_time_per_step = 0.36
 
     # --- Session State Defaults ---
     if "placeholders" not in st.session_state or not isinstance(
