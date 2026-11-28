@@ -1587,8 +1587,8 @@ def data_engineer_page():
             "<p class='panel-desc-left'>"
             "This console operationalizes the Customer 360° intelligence layer by orchestrating firmographic, technographic, "
             "advertising intent, contact, and growth signal enrichment. Each step provides full transparency into agent execution, "
-            "data validation, and explainability outputs — ensuring a trusted foundation before downstream lead scoring, "
-            "prioritization, and product recommendation."
+            "data validation, and explainability outputs — ensuring a trusted foundation before downstream lead scoring, qualification"
+            "and prioritization."
             "</p>",
             unsafe_allow_html=True,
         )
