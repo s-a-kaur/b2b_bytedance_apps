@@ -1399,7 +1399,7 @@ def data_engineer_page():
 
                 radio_options = [
                     "Data Ingestion & Enrichment",
-                    "Prioritization & Recommendation"
+                    "Lead Qualification & Prioritization"
                 ]
 
                 st.markdown("<div class='lead-scope-radio'>", unsafe_allow_html=True)
