@@ -10,6 +10,10 @@ import datetime
 from zoneinfo import ZoneInfo
 import re
 import os
+import hashlib
+
+# Visible deployment fingerprint. If absent in the app, an older file is running.
+ENRICHMENT_BUILD = "RUN-ONCE-V6-20261202"
 
 
 # STATE INITIALIZATION
@@ -1191,7 +1195,9 @@ def _representative(batch):
     if batch is None or batch.empty or not {"Company Name", "Junk Flag (Yes/No)"}.issubset(batch.columns):
         return pd.DataFrame()
     accepted = batch.loc[~_excluded_mask(batch)]
-    preferred = accepted[accepted["Company Name"].astype(str).str.strip().str.lower().eq("alt")]
+    normalized_names = (accepted["Company Name"].astype(str).str.lower()
+                        .str.replace(r"[^a-z0-9]", "", regex=True))
+    preferred = accepted[normalized_names.eq("unifiedenterprisecorp")]
     return preferred.head(1) if not preferred.empty else accepted.head(1)
 
 def _cleansing_review_html(batch_df):
@@ -1223,7 +1229,9 @@ def _reset_enrichment_state(clear_upload=False, reset_widget=False):
         "pipeline_csafe", "customer360_filtered", "consolidated_log_text",
         "batch_received_at", "last_pipeline_run_at", "detailed_logs_list",
         "c360_ingested_batch_key", "c360_session_table",
-        "update_prompt_input",
+        "update_prompt_input", "_enrichment_run_state",
+        "_overall_progress_pct", "_overall_progress_step",
+        "_enrichment_queued_batch_key", "_enrichment_completed_batch_key",
     ]
     if clear_upload:
         keys.extend(["uploaded_df", "active_upload_key", "bundled_input_active"])
@@ -1238,6 +1246,49 @@ def _reset_enrichment_state(clear_upload=False, reset_widget=False):
         st.session_state["intake_uploader_generation"] = (
             st.session_state.get("intake_uploader_generation", 0) + 1
         )
+
+
+def _queue_enrichment_run():
+    """Accept one start click only when the previous run was explicitly reset.
+
+    Completion, UI reruns, and stale button events cannot queue another run.
+    To run a second time, the user must select Reset Results first.
+    """
+    current_state = st.session_state.get("_enrichment_run_state", "idle")
+    if current_state != "idle" or st.session_state.get("pipeline_has_run", False):
+        print(f"[ENRICHMENT] Ignored start click in state {current_state}", flush=True)
+        return
+
+    batch = st.session_state.get("uploaded_df")
+    if not isinstance(batch, pd.DataFrame) or batch.empty:
+        return
+
+    # The current upload is the only batch authorized for this request.
+    upload_key = st.session_state.get("active_upload_key")
+    if upload_key is None:
+        return
+
+    # Do NOT clear state in this callback. Reset is a separate explicit action.
+    st.session_state["_enrichment_request_id"] = (
+        st.session_state.get("_enrichment_request_id", 0) + 1
+    )
+    st.session_state["_enrichment_queued_batch_key"] = upload_key
+    st.session_state["_enrichment_run_state"] = "queued"
+
+
+def _consume_enrichment_run():
+    """Claim a queued user request at most once in the active Streamlit session."""
+    request_id = st.session_state.get("_enrichment_request_id", 0)
+    if (st.session_state.get("_enrichment_run_state") != "queued"
+            or request_id <= st.session_state.get("_enrichment_consumed_id", 0)
+            or st.session_state.get("pipeline_has_run", False)
+            or st.session_state.get("_enrichment_queued_batch_key") != st.session_state.get("active_upload_key")):
+        return False
+
+    st.session_state["_enrichment_consumed_id"] = request_id
+    st.session_state["_enrichment_run_state"] = "running"
+    print(f"[ENRICHMENT] Running request {request_id} once", flush=True)
+    return True
 
 
 def _c360_grouped_preview_html(frame):
@@ -1338,6 +1389,11 @@ def data_engineer_page():
 
     st.markdown(_CSS, unsafe_allow_html=True)
     st.session_state.setdefault("intake_uploader_generation", 0)
+    st.session_state.setdefault("_enrichment_run_state", "idle")
+    # If Streamlit interrupted a previous script (e.g. browser/widget rerun),
+    # show Retry instead of silently starting a second execution.
+    if st.session_state["_enrichment_run_state"] == "running":
+        st.session_state["_enrichment_run_state"] = "interrupted"
 
     # ------------------------------------
     # Read Excel path from environment
@@ -1442,8 +1498,7 @@ def data_engineer_page():
                         try:
                             upload_key = (
                                 uploaded_file.name,
-                                uploaded_file.size,
-                                uploaded_file.getvalue()[:128],
+                                hashlib.sha256(uploaded_file.getvalue()).hexdigest(),
                             )
                             if st.session_state.get("active_upload_key") != upload_key:
                                 if uploaded_file.name.lower().endswith((".xlsx", ".xls")):
@@ -1467,7 +1522,7 @@ def data_engineer_page():
                                     st.session_state["uploaded_df"] = batch
                                     st.session_state["active_upload_key"] = upload_key
                                     st.session_state["batch_received_at"] = datetime.datetime.now()
-                                    st.session_state["company_input"] = "ALT"
+                                    st.session_state["company_input"] = "Unified Enterprise Corp."
                         except Exception as exc:
                             _reset_enrichment_state(clear_upload=True)
                             st.error(f"Could not read uploaded file: {exc}")
@@ -1511,7 +1566,7 @@ def data_engineer_page():
                 else:
                     # Keep the existing company_input state for representative
                     # detail expanders, but do not display a company text box.
-                    st.session_state.setdefault("company_input", "ALT")
+                    st.session_state.setdefault("company_input", "Unified Enterprise Corp.")
                     selected_company = st.session_state["company_input"]
 
             else:
@@ -1582,6 +1637,9 @@ def data_engineer_page():
             "</h3>",
             unsafe_allow_html=True,
         )
+
+        # A visible build tag proves which code version Streamlit actually loaded.
+        st.caption(f"Pipeline build: {ENRICHMENT_BUILD} | Upload runs only after clicking Run Enrichment")
 
         st.markdown(
             "<p class='panel-desc-left'>"
@@ -1692,25 +1750,43 @@ def data_engineer_page():
             # A new browser session starts in Ready status; only an actual pipeline
             # execution can set the completion state.
             is_complete = bool(st.session_state.get("pipeline_has_run", False))
+            run_state = st.session_state.get("_enrichment_run_state", "idle")
+            is_running = run_state in ("queued", "running")
             status = ("complete" if is_complete else
-                      "stopped" if st.session_state.get("batch_status_override") == "stopped" else
+                      "processing" if is_running else
+                      "stopped" if run_state == "interrupted" or st.session_state.get("batch_status_override") == "stopped" else
                       "waiting")
             render_batch_card(status)
 
-            # One clearly defined action at each phase, rather than overlapping
-            # Hold/Trigger/Run Again/Stop buttons.
+            # Different widget keys for Start / Retry / Run Again prevent the
+            # previous button event from being recycled when its label changes.
             action_col, reset_col, _ = st.columns([1.8, 1.5, 6.7])
             with action_col:
-                action_label = "↻ Run Enrichment Again" if is_complete else "▶ Run Enrichment"
-                if st.button(action_label, key="start_enrichment", type="primary", use_container_width=True):
-                    _reset_enrichment_state(clear_upload=False)
-                    st.session_state["pipeline_triggered"] = True
-                    launch_clicked = True
-            if is_complete:
-                with reset_col:
-                    if st.button("Reset Results", key="reset_enrichment", use_container_width=True):
-                        _reset_enrichment_state(clear_upload=False)
-                        st.rerun()
+                action_slot = st.empty()
+                if is_complete:
+                    action_slot.caption("Completed ✓ — use Reset Results for a fresh run")
+                elif is_running:
+                    action_slot.caption("Enrichment in progress...")
+                elif run_state == "interrupted":
+                    action_slot.caption("Interrupted — reset before retrying")
+                else:
+                    action_slot.button(
+                        "▶ Run Enrichment",
+                        key="start_enrichment",
+                        type="primary",
+                        use_container_width=True,
+                        on_click=_queue_enrichment_run,
+                    )
+            with reset_col:
+                reset_slot = st.empty()
+                if is_complete or run_state == "interrupted":
+                    reset_slot.button(
+                        "Reset Results", key="reset_enrichment",
+                        use_container_width=True,
+                        on_click=_reset_enrichment_state,
+                    )
+            if run_state == "interrupted" and not is_complete:
+                st.warning("The previous run was interrupted. Click Reset Results before starting again.")
 
         if not has_batch:
             st.info("No lead batch uploaded.")
@@ -1842,279 +1918,326 @@ def data_engineer_page():
                     "cached_key": f"result_html_{i}",
                 }
 
+        # Fixed location for the overall progress bar. Its last value stays visible
+        # after completion and on ordinary Streamlit widget reruns.
+        overall_progress = st.empty()
+        progress_step = int(st.session_state.get("_overall_progress_step", 0))
+        progress_pct = int(st.session_state.get("_overall_progress_pct", 0))
+        if st.session_state.get("pipeline_has_run", False):
+            overall_progress.progress(100, text=f"Overall Pipeline Progress — {len(TASKS)}/{len(TASKS)} tasks complete")
+        elif progress_step > 0:
+            overall_progress.progress(progress_pct, text=f"Overall Pipeline Progress — {progress_step}/{len(TASKS)} tasks complete")
+        elif st.session_state.get("_enrichment_run_state") in ("queued", "running"):
+            overall_progress.progress(0, text="Overall Pipeline Progress — starting")
+
+        # Both the completion notice and progress bar have ONE fixed place.
+        # On script reruns the old success cannot be appended below the steps.
+        pipeline_notice = st.empty()
+        if st.session_state.get("pipeline_has_run", False):
+            pipeline_notice.success(
+                "Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export."
+            )
+
         # --- Pipeline Execution Logic ---
+        # Consume the queued click exactly once, even if Streamlit reruns.
+        launch_clicked = _consume_enrichment_run()
+
         if launch_clicked:
-            st.session_state.pop("batch_status_override", None)
-            st.session_state.pipeline_has_run = False
-            render_batch_card("processing")
-            st.session_state.stop_requested = False
+            try:
+                st.session_state.pop("batch_status_override", None)
+                st.session_state.pipeline_has_run = False
+                st.session_state.stop_requested = False
 
-            if not selected_company or not str(selected_company).strip():
-                st.session_state["batch_status_override"] = "stopped"
-                render_batch_card("stopped")
-                st.warning("Please enter a company name before launching.")
-            else:
-                name_str = str(selected_company).strip()
-
-                rows = representative.copy()
-                if rows.empty:
+                if not selected_company or not str(selected_company).strip():
                     st.session_state["batch_status_override"] = "stopped"
                     render_batch_card("stopped")
-                    st.error("No company records found in uploaded batch.")
+                    st.warning("Please enter a company name before launching.")
                 else:
-                    row = rows.iloc[0]
+                    name_str = str(selected_company).strip()
 
-                    st.session_state.pipeline_has_run = False
-                    st.session_state.detailed_logs_list = []
+                    rows = representative.copy()
+                    if rows.empty:
+                        st.session_state["batch_status_override"] = "stopped"
+                        render_batch_card("stopped")
+                        st.error("No company records found in uploaded batch.")
+                    else:
+                        row = rows.iloc[0]
 
-                    total_tasks = len(TASKS)
-                    overall_progress = st.progress(0, text="Overall Pipeline Progress")
+                        st.session_state.pipeline_has_run = False
+                        st.session_state.detailed_logs_list = []
 
-                    csafe_run = _safe_filename_component(name_str)
+                        total_tasks = len(TASKS)
+                        st.session_state["_overall_progress_step"] = 0
+                        st.session_state["_overall_progress_pct"] = 0
+                        overall_progress.progress(0, text="Overall Pipeline Progress — 0/7 tasks complete")
 
-                    for i, task in enumerate(TASKS):
-                        if st.session_state.get("stop_requested", False):
-                            break
+                        csafe_run = _safe_filename_component(name_str)
 
-                        ph = st.session_state.placeholders.get(i)
-                        if ph is None:
-                            continue
-
-                        dot_ph      = ph["dot_ph"]
-                        header_ph   = ph["header_ph"]
-                        progress_ph = ph["progress_ph"]
-                        log_ph      = ph["log_ph"]
-                        results_ph  = ph["results_ph"]
-                        expander_key = ph["expander_key"]
-                        cached_key  = ph["cached_key"]
-
-                        st.session_state.pop(cached_key, None)
-                        st.session_state.pop(f"log_{i}", None)
-                        st.session_state.pop(f"detailed_log_{i}", None)
-                        st.session_state[f"task_done_{i}"] = False
-
-                        header_ph.markdown(
-                            f"<div class='task-card-header'><div class='task-name'>{task['icon']} {task['name']} "
-                            f"{status_dot('#f0c040', 12)}<span style='color:#f0c040;'>— Running</span></div></div>",
-                            unsafe_allow_html=True,
-                        )
-
-                        agent_steps = get_agentic_steps(task["name"], name_str, row, uploaded_batch_df)
-
-                        log_html   = ""
-                        plain_lines = []
-                        total_lines = len(agent_steps)
-
-
-                        for idx, step in enumerate(agent_steps, start=1):
+                        for i, task in enumerate(TASKS):
                             if st.session_state.get("stop_requested", False):
                                 break
 
-                            cls          = step.get("cls", "info")
-                            text         = step.get("text", "")
-                            ts_line      = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                            escaped_text = html.escape(text)
+                            ph = st.session_state.placeholders.get(i)
+                            if ph is None:
+                                continue
 
-                            # Build plain log for session state
-                            plain_lines.append(f"{ts_line} - {cls} - {text}")
-                            st.session_state[f"log_{i}"] = "\n".join(plain_lines)
+                            dot_ph      = ph["dot_ph"]
+                            header_ph   = ph["header_ph"]
+                            progress_ph = ph["progress_ph"]
+                            log_ph      = ph["log_ph"]
+                            results_ph  = ph["results_ph"]
+                            expander_key = ph["expander_key"]
+                            cached_key  = ph["cached_key"]
 
-                            # Build HTML ONLY with timestamp — no separate untimestamped entry
-                            # ts_html   = f"<span style='color:#999; font-size:11px; margin-right:8px;'>{ts_line}</span>"
-                            # log_html += f"<div class='agent-log-line {cls}'>{ts_html}{escaped_text}</div>"
-                            # FIXED — purple pill style matching lead_scoring
-                            ts_html = f"<span class='source-tag'>{ts_line}</span>"
-                            # log_html += f"<div class='agent-log-line {cls}'>{ts_html}{escaped_text}</div>"
+                            st.session_state.pop(cached_key, None)
+                            st.session_state.pop(f"log_{i}", None)
+                            st.session_state.pop(f"detailed_log_{i}", None)
+                            st.session_state[f"task_done_{i}"] = False
 
-                            log_html += (
-                                f"<div class='agent-log-line {cls}'>"
-                                f"<span class='source-tag'>{ts_line}</span> {escaped_text}"
-                                f"</div>"
-                            )
-
-                            log_ph.markdown(
-                                f"<div class='agent-log-box'>{log_html}</div>",
+                            header_ph.markdown(
+                                f"<div class='task-card-header'><div class='task-name'>{task['icon']} {task['name']} "
+                                f"{status_dot('#f0c040', 12)}<span style='color:#f0c040;'>— Running</span></div></div>",
                                 unsafe_allow_html=True,
                             )
 
-                            pct = int((idx / max(total_lines, 1)) * 100)
-                            # progress_ph.markdown(...)
+                            agent_steps = get_agentic_steps(task["name"], name_str, row, uploaded_batch_df)
+
+                            log_html   = ""
+                            plain_lines = []
+                            total_lines = len(agent_steps)
+
+
+                            for idx, step in enumerate(agent_steps, start=1):
+                                if st.session_state.get("stop_requested", False):
+                                    break
+
+                                cls          = step.get("cls", "info")
+                                text         = step.get("text", "")
+                                ts_line      = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                                escaped_text = html.escape(text)
+
+                                # Build plain log for session state
+                                plain_lines.append(f"{ts_line} - {cls} - {text}")
+                                st.session_state[f"log_{i}"] = "\n".join(plain_lines)
+
+                                # Build HTML ONLY with timestamp — no separate untimestamped entry
+                                # ts_html   = f"<span style='color:#999; font-size:11px; margin-right:8px;'>{ts_line}</span>"
+                                # log_html += f"<div class='agent-log-line {cls}'>{ts_html}{escaped_text}</div>"
+                                # FIXED — purple pill style matching lead_scoring
+                                ts_html = f"<span class='source-tag'>{ts_line}</span>"
+                                # log_html += f"<div class='agent-log-line {cls}'>{ts_html}{escaped_text}</div>"
+
+                                log_html += (
+                                    f"<div class='agent-log-line {cls}'>"
+                                    f"<span class='source-tag'>{ts_line}</span> {escaped_text}"
+                                    f"</div>"
+                                )
+
+                                log_ph.markdown(
+                                    f"<div class='agent-log-box'>{log_html}</div>",
+                                    unsafe_allow_html=True,
+                                )
+
+                                pct = int((idx / max(total_lines, 1)) * 100)
+                                # progress_ph.markdown(...)
+                                progress_ph.markdown(
+                                f"<div style='width:100%'>"
+                                f"<div style='margin-bottom:6px; font-weight:600; font-size:13px; color:#333;'>Executing... {pct}%</div>"
+                                f"<progress value='{pct}' max='100' class='progress-inline'></progress>"
+                                f"</div>",
+                                unsafe_allow_html=True)
+
+
+                                time.sleep(simulate_time_per_step)
+
+                            if st.session_state.get("stop_requested", False):
+                                progress_ph.markdown(
+                                    "<div style='padding:8px;'><strong>Task interrupted by user.</strong></div>",
+                                    unsafe_allow_html=True,
+                                )
+                                header_ph.markdown(
+                                    f"<div class='task-card-header'><div class='task-name'>{task['icon']} {task['name']} "
+                                    f"{status_dot('#999999')} <span style='color:#999;'>— Interrupted</span></div></div>",
+                                    unsafe_allow_html=True,
+                                )
+                                break
+
                             progress_ph.markdown(
-                            f"<div style='width:100%'>"
-                            f"<div style='margin-bottom:6px; font-weight:600; font-size:13px; color:#333;'>Executing... {pct}%</div>"
-                            f"<progress value='{pct}' max='100' class='progress-inline'></progress>"
-                            f"</div>",
-                            unsafe_allow_html=True)
-
-
-                            time.sleep(simulate_time_per_step)
-
-                        if st.session_state.get("stop_requested", False):
-                            progress_ph.markdown(
-                                "<div style='padding:8px;'><strong>Task interrupted by user.</strong></div>",
+                                "<div style='padding:8px;'><strong>Task Finished.</strong></div>",
                                 unsafe_allow_html=True,
                             )
                             header_ph.markdown(
                                 f"<div class='task-card-header'><div class='task-name'>{task['icon']} {task['name']} "
-                                f"{status_dot('#999999')} <span style='color:#999;'>— Interrupted</span></div></div>",
+                                f"{status_dot('#10b981')} <span style='color:#10b981;'>— Complete</span></div></div>",
                                 unsafe_allow_html=True,
                             )
-                            break
 
-                        progress_ph.markdown(
-                            "<div style='padding:8px;'><strong>Task Finished.</strong></div>",
-                            unsafe_allow_html=True,
-                        )
-                        header_ph.markdown(
-                            f"<div class='task-card-header'><div class='task-name'>{task['icon']} {task['name']} "
-                            f"{status_dot('#10b981')} <span style='color:#10b981;'>— Complete</span></div></div>",
-                            unsafe_allow_html=True,
-                        )
+                            # -------- Result HTML for Expander --------
+                            html_rows = []
 
-                        # -------- Result HTML for Expander --------
-                        html_rows = []
+                            if task is TASKS[1]:
+                                result_html = _cleansing_review_html(uploaded_batch_df)
+                                html_rows = None
 
-                        if task is TASKS[1]:
-                            result_html = _cleansing_review_html(uploaded_batch_df)
-                            html_rows = None
+                            elif task is TASKS[4]:
+                                html_rows.append("<div class='kv'><div class='label'>Advertising Intent Categories &amp; Sub-Intents</div>")
+                                for category_idx in (1, 2, 3):
+                                    category = row.get(f"Intent Category {category_idx}")
+                                    if pd.isna(category) or not str(category).strip():
+                                        continue
+                                    intent_value = row.get(f"Intent Category {category_idx} Score (0-100)")
+                                    score_display = f" ({int(intent_value)}/100)" if pd.notna(intent_value) else ""
+                                    subtopics = [row.get(f"Intent Category {category_idx} Sub-Intent {j}") for j in (1, 2, 3)]
+                                    subtopics = [html.escape(str(t)) for t in subtopics if pd.notna(t) and str(t).strip()]
+                                    sub_html = "".join(f"<li>{t}</li>" for t in subtopics)
+                                    html_rows.append(f"<details style='padding:8px 0;border-bottom:1px solid #e5e7eb'><summary style='cursor:pointer;font-weight:650;color:#334155'>{html.escape(str(category))}{score_display}</summary><ul style='margin:8px 0'>{sub_html}</ul></details>")
+                                recency = row.get("Intent Recency (Days)")
+                                if pd.notna(recency):
+                                    html_rows.append(f"<div style='color:#64748b;font-size:12px;margin-top:6px'>Last intent activity: {html.escape(display_value(recency))} days ago</div>")
+                                html_rows.append("</div>")
+                            elif task is TASKS[5]:
+                                fields = ("Name", "Phone Number", "Business Email", "Title", "Seniority")
+                                contacts = [j for j in (1,2) if pd.notna(row.get(f"Contact {j} Name"))]
+                                cells = "".join("<tr>" + "".join(f"<td>{html.escape(display_value(row.get(f'Contact {j} {field}')))}</td>" for field in fields) + "</tr>" for j in contacts)
+                                html_rows.append(f"<b>{len(contacts)} contacts retrieved</b><div style='overflow-x:auto'><table style='width:100%;margin-top:10px'><thead><tr><th>Name</th><th>Phone Number</th><th>Email</th><th>Job Title</th><th>Seniority</th></tr></thead><tbody>{cells}</tbody></table></div>")
 
-                        elif task is TASKS[4]:
-                            html_rows.append("<div class='kv'><div class='label'>Advertising Intent Categories &amp; Sub-Intents</div>")
-                            for category_idx in (1, 2, 3):
-                                category = row.get(f"Intent Category {category_idx}")
-                                if pd.isna(category) or not str(category).strip():
-                                    continue
-                                intent_value = row.get(f"Intent Category {category_idx} Score (0-100)")
-                                score_display = f" ({int(intent_value)}/100)" if pd.notna(intent_value) else ""
-                                subtopics = [row.get(f"Intent Category {category_idx} Sub-Intent {j}") for j in (1, 2, 3)]
-                                subtopics = [html.escape(str(t)) for t in subtopics if pd.notna(t) and str(t).strip()]
-                                sub_html = "".join(f"<li>{t}</li>" for t in subtopics)
-                                html_rows.append(f"<details style='padding:8px 0;border-bottom:1px solid #e5e7eb'><summary style='cursor:pointer;font-weight:650;color:#334155'>{html.escape(str(category))}{score_display}</summary><ul style='margin:8px 0'>{sub_html}</ul></details>")
-                            recency = row.get("Intent Recency (Days)")
-                            if pd.notna(recency):
-                                html_rows.append(f"<div style='color:#64748b;font-size:12px;margin-top:6px'>Last intent activity: {html.escape(display_value(recency))} days ago</div>")
-                            html_rows.append("</div>")
-                        elif task is TASKS[5]:
-                            fields = ("Name", "Phone Number", "Business Email", "Title", "Seniority")
-                            contacts = [j for j in (1,2) if pd.notna(row.get(f"Contact {j} Name"))]
-                            cells = "".join("<tr>" + "".join(f"<td>{html.escape(display_value(row.get(f'Contact {j} {field}')))}</td>" for field in fields) + "</tr>" for j in contacts)
-                            html_rows.append(f"<b>{len(contacts)} contacts retrieved</b><div style='overflow-x:auto'><table style='width:100%;margin-top:10px'><thead><tr><th>Name</th><th>Phone Number</th><th>Email</th><th>Job Title</th><th>Seniority</th></tr></thead><tbody>{cells}</tbody></table></div>")
+                            elif task is TASKS[6]:
+                                # Render only source-supported article details. Some demo URLs
+                                # use reserved .test domains and are not independently verified.
+                                headline = row.get("Growth Source Headline")
+                                detail = row.get("Growth Signal Details")
+                                category = row.get("Growth Signal Category")
+                                timing = row.get("Growth Signal Timing")
+                                source_link = row.get("Growth Source Link")
+                                html_rows.append("<div class='kv'><div class='label'>Growth News &amp; Source Evidence</div>")
+                                if pd.notna(headline) and str(headline).strip():
+                                    html_rows.append(f"<div style='font-size:15px;font-weight:750;color:#1f2937;margin:8px 0'>{html.escape(str(headline))}</div>")
+                                if pd.notna(category) and str(category).strip():
+                                    html_rows.append(f"<div style='color:#7500c0;font-size:12px;font-weight:650'>Theme: {html.escape(str(category))}</div>")
+                                if pd.notna(detail) and str(detail).strip():
+                                    html_rows.append(f"<p style='line-height:1.55;color:#475569'>{html.escape(str(detail))}</p>")
+                                if pd.notna(timing) and str(timing).strip():
+                                    html_rows.append(f"<div style='color:#64748b;font-size:12px'>Event timing: {html.escape(str(timing))}</div>")
+                                if pd.notna(source_link) and str(source_link).strip().startswith(("https://", "http://")):
+                                    from urllib.parse import urlsplit
+                                    link = str(source_link).strip()
+                                    parsed = urlsplit(link)
+                                    if parsed.scheme in ("http", "https") and parsed.netloc:
+                                        safe_link = html.escape(link, quote=True)
+                                        html_rows.append(f"<div style='margin-top:12px'><b>Source:</b> <a href='{safe_link}' target='_blank' rel='noopener noreferrer'>View source article ↗</a></div>")
+                                        if parsed.hostname and parsed.hostname.endswith(".test"):
+                                            html_rows.append("<div style='font-size:11px;color:#94a3b8'>Source URL provided in the sample workbook; the link is not a verified public article.</div>")
+                                html_rows.append("</div>")
+                            else:
+                                for col in task["cols"]:
+                                    raw = row.get(col)
+                                    val = html.escape(display_value(raw))
+                                    if col == "Tech Stack" and pd.notna(raw):
+                                        val = format_tech_install(str(raw))
+                                    elif col == "Other Locations" and pd.notna(raw):
+                                        val = _regional_locations(str(raw))
+                                    elif col.endswith("Spend (USD)") and pd.notna(raw):
+                                        val = f"${float(raw):,.0f}"
+                                    html_rows.append(f"<div class='kv'><div class='label'>{html.escape(col)}</div>{val}</div>")
 
-                        elif task is TASKS[6]:
-                            # Render only source-supported article details. Some demo URLs
-                            # use reserved .test domains and are not independently verified.
-                            headline = row.get("Growth Source Headline")
-                            detail = row.get("Growth Signal Details")
-                            category = row.get("Growth Signal Category")
-                            timing = row.get("Growth Signal Timing")
-                            source_link = row.get("Growth Source Link")
-                            html_rows.append("<div class='kv'><div class='label'>Growth News &amp; Source Evidence</div>")
-                            if pd.notna(headline) and str(headline).strip():
-                                html_rows.append(f"<div style='font-size:15px;font-weight:750;color:#1f2937;margin:8px 0'>{html.escape(str(headline))}</div>")
-                            if pd.notna(category) and str(category).strip():
-                                html_rows.append(f"<div style='color:#7500c0;font-size:12px;font-weight:650'>Theme: {html.escape(str(category))}</div>")
-                            if pd.notna(detail) and str(detail).strip():
-                                html_rows.append(f"<p style='line-height:1.55;color:#475569'>{html.escape(str(detail))}</p>")
-                            if pd.notna(timing) and str(timing).strip():
-                                html_rows.append(f"<div style='color:#64748b;font-size:12px'>Event timing: {html.escape(str(timing))}</div>")
-                            if pd.notna(source_link) and str(source_link).strip().startswith(("https://", "http://")):
-                                from urllib.parse import urlsplit
-                                link = str(source_link).strip()
-                                parsed = urlsplit(link)
-                                if parsed.scheme in ("http", "https") and parsed.netloc:
-                                    safe_link = html.escape(link, quote=True)
-                                    html_rows.append(f"<div style='margin-top:12px'><b>Source:</b> <a href='{safe_link}' target='_blank' rel='noopener noreferrer'>View source article ↗</a></div>")
-                                    if parsed.hostname and parsed.hostname.endswith(".test"):
-                                        html_rows.append("<div style='font-size:11px;color:#94a3b8'>Source URL provided in the sample workbook; the link is not a verified public article.</div>")
-                            html_rows.append("</div>")
+                            if html_rows is not None:
+                                result_html = f"<div class='output-box'>{''.join(html_rows)}</div>"
+                            st.session_state[cached_key] = result_html
+                            st.session_state[f"task_done_{i}"] = True
+                            results_ph.markdown(result_html, unsafe_allow_html=True)
+                            st.session_state[expander_key] = False
+
+                            # -------- Detailed Log --------
+                            step_key     = task_name_to_step_key(task["name"])
+                            original_raw = "\n".join(
+                                [f"[{s['cls'].upper()}] {s['text']}" for s in agent_steps]
+                            )
+
+                            detailed_text = generate_detailed_log(
+                                step_key,
+                                name_str,
+                                row.get("Official Website", ""),
+                                csafe_run,
+                                original_raw,
+                                datetime.datetime.now(),
+                            )
+
+                            st.session_state[f"detailed_log_{i}"] = detailed_text
+                            st.session_state.detailed_logs_list.append(detailed_text)
+
+                            overall_pct = int(((i + 1) / total_tasks) * 100)
+                            st.session_state["_overall_progress_step"] = i + 1
+                            st.session_state["_overall_progress_pct"] = overall_pct
+                            overall_progress.progress(
+                                overall_pct,
+                                text=f"Overall Pipeline Progress — {i+1}/{total_tasks} tasks complete",
+                            )
+
+                        # -------- Pipeline complete --------
+                        if st.session_state.get("stop_requested", False):
+                            st.session_state["batch_status_override"] = "stopped"
+                            render_batch_card("stopped")
+                            st.warning("Pipeline stopped by user.")
                         else:
-                            for col in task["cols"]:
-                                raw = row.get(col)
-                                val = html.escape(display_value(raw))
-                                if col == "Tech Stack" and pd.notna(raw):
-                                    val = format_tech_install(str(raw))
-                                elif col == "Other Locations" and pd.notna(raw):
-                                    val = _regional_locations(str(raw))
-                                elif col.endswith("Spend (USD)") and pd.notna(raw):
-                                    val = f"${float(raw):,.0f}"
-                                html_rows.append(f"<div class='kv'><div class='label'>{html.escape(col)}</div>{val}</div>")
+                            st.session_state["_overall_progress_step"] = total_tasks
+                            st.session_state["_overall_progress_pct"] = 100
+                            overall_progress.progress(
+                                100, text=f"Overall Pipeline Progress — {total_tasks}/{total_tasks} tasks complete"
+                            )
+                            pipeline_notice.success(
+                                "Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export."
+                            )
 
-                        if html_rows is not None:
-                            result_html = f"<div class='output-box'>{''.join(html_rows)}</div>"
-                        st.session_state[cached_key] = result_html
-                        st.session_state[f"task_done_{i}"] = True
-                        results_ph.markdown(result_html, unsafe_allow_html=True)
-                        st.session_state[expander_key] = False
+                            csafe = re.sub(r"[^a-z0-9]+", "_", name_str.lower()).strip("_") or "company"
 
-                        # -------- Detailed Log --------
-                        step_key     = task_name_to_step_key(task["name"])
-                        original_raw = "\n".join(
-                            [f"[{s['cls'].upper()}] {s['text']}" for s in agent_steps]
-                        )
+                            customer360_filtered = uploaded_batch_df.loc[~_excluded_mask(uploaded_batch_df)].copy()
+                            customer360_filtered.rename(
+                                columns={"company_name": "Company Name"}, inplace=True
+                            )
+                            customer360_filtered.drop(
+                                columns=["lead_priority_label"], errors="ignore", inplace=True
+                            )
+                            # Remove internal processing and junk-related columns from Customer 360
+                            columns_to_remove = [
+                                "Junk Flag (Yes/No)",
+                                "Junk Reason",
+                                "Lead Processing Status",
+                                "Additional Growth Signal",
+                                "Additional Growth Signal Timing",
+                            ]
 
-                        detailed_text = generate_detailed_log(
-                            step_key,
-                            name_str,
-                            row.get("Official Website", ""),
-                            csafe_run,
-                            original_raw,
-                            datetime.datetime.now(),
-                        )
+                            customer360_filtered.drop(
+                                columns=columns_to_remove,
+                                errors="ignore",
+                                inplace=True
+                            )
 
-                        st.session_state[f"detailed_log_{i}"] = detailed_text
-                        st.session_state.detailed_logs_list.append(detailed_text)
+                            consolidated_log_text = "\n\n".join(
+                                st.session_state.detailed_logs_list or []
+                            )
 
-                        overall_pct = int(((i + 1) / total_tasks) * 100)
-                        overall_progress.progress(
-                            overall_pct,
-                            text=f"Overall Pipeline Progress — {i+1}/{total_tasks} tasks complete",
-                        )
+                            st.session_state.pipeline_has_run    = True
+                            st.session_state["_enrichment_completed_batch_key"] = st.session_state.get("active_upload_key")
+                            st.session_state["last_pipeline_run_at"] = datetime.datetime.now()
+                            render_batch_card("complete")
+                            st.session_state.pipeline_company    = name_str
+                            st.session_state.pipeline_csafe      = csafe
+                            st.session_state.customer360_filtered = customer360_filtered
+                            st.session_state.consolidated_log_text = consolidated_log_text
+                            # Do not expose Run Again automatically: old button events
+                            # cannot reenter this expensive pipeline on the same upload.
+                            action_slot.caption("Completed ✓ — use Reset Results for a fresh run")
+                            reset_slot.button(
+                                "Reset Results", key="reset_enrichment",
+                                use_container_width=True,
+                                on_click=_reset_enrichment_state,
+                            )
 
-                    # -------- Pipeline complete --------
-                    if st.session_state.get("stop_requested", False):
-                        st.session_state["batch_status_override"] = "stopped"
-                        render_batch_card("stopped")
-                        st.warning("Pipeline stopped by user.")
-                        overall_progress.empty()
-                    else:
-                        st.success("Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export.")
-                        overall_progress.empty()
-
-                        csafe = re.sub(r"[^a-z0-9]+", "_", name_str.lower()).strip("_") or "company"
-
-                        customer360_filtered = uploaded_batch_df.loc[~_excluded_mask(uploaded_batch_df)].copy()
-                        customer360_filtered.rename(
-                            columns={"company_name": "Company Name"}, inplace=True
-                        )
-                        customer360_filtered.drop(
-                            columns=["lead_priority_label"], errors="ignore", inplace=True
-                        )
-                        # Remove internal processing and junk-related columns from Customer 360
-                        columns_to_remove = [
-                            "Junk Flag (Yes/No)",
-                            "Junk Reason",
-                            "Lead Processing Status",
-                            "Additional Growth Signal",
-                            "Additional Growth Signal Timing",
-                        ]
-
-                        customer360_filtered.drop(
-                            columns=columns_to_remove,
-                            errors="ignore",
-                            inplace=True
-                        )
-
-                        consolidated_log_text = "\n\n".join(
-                            st.session_state.detailed_logs_list or []
-                        )
-
-                        st.session_state.pipeline_has_run    = True
-                        st.session_state["last_pipeline_run_at"] = datetime.datetime.now()
-                        render_batch_card("complete")
-                        st.session_state.pipeline_company    = name_str
-                        st.session_state.pipeline_csafe      = csafe
-                        st.session_state.customer360_filtered = customer360_filtered
-                        st.session_state.consolidated_log_text = consolidated_log_text
+            finally:
+                st.session_state["_enrichment_run_state"] = (
+                    "complete" if st.session_state.get("pipeline_has_run", False)
+                    else "interrupted"
+                )
 
         # -------------------------------------------------
         # AFTER PIPELINE: download + DB update controls

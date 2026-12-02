@@ -1361,7 +1361,7 @@ STEP_LOGS = {
     "load_data": [
         "📥 Retrieving the inbound lead inventory and enriched Customer 360° records.",
         "🧹 Validating the junk flag and excluding records that did not pass data quality checks.",
-        "🏢 Checking firmographics: industry, US market, employee range, revenue and official domain.",
+        "🏢 Checking firmographics: industry, market, employee range, revenue and official domain.",
         "👥 Checking named marketing contacts, titles, business emails and phone numbers.",
         "💻 Loading advertising platforms, e-commerce technology and installed tracking pixels.",
         "💰 Loading annual marketing spend and advertising spend estimates with ranges.",
@@ -1394,7 +1394,6 @@ def _read_lead_data(passed_df=None):
     """Read the shared source workbook; use a compatible provided DataFrame as fallback."""
     candidates = [
         FILES_DIR / SOURCE_FILE,
-        FILES_DIR / "Lead_Prioritization_Data.xlsx",
         BASE_DIR / SOURCE_FILE,
         BASE_DIR.parent / SOURCE_FILE,
     ]
@@ -1515,20 +1514,50 @@ def _format_account_summary_table_html(frame=None) -> str:
             intent_html = ''.join(sections)
         else:
             intent_html = '<span class="muted">No intent signals</span>'
+        # Render the primary news and the supporting partner signal separately.
+
+        from urllib.parse import urlsplit
+
         growth_events = []
-        for field, timing_field in (
-            ('Growth Signal Category', 'Growth Signal Timing'),
-            ('Additional Growth Signal', 'Additional Growth Signal Timing'),
-        ):
-            category = _v(rec, field, '')
-            if category and not category.lower().startswith('no recent'):
-                timing = _v(rec, timing_field, '')
-                growth_events.append(
-                    '<div class="growth-event"><span class="pill purple">' + html.escape(category) + '</span>'
-                    + ('<div class="muted growth-timing">' + html.escape(timing) + '</div>' if timing and timing.lower() != 'not confirmed' else '')
-                    + '</div>'
+        category = _v(rec, 'Growth Signal Category', '')
+        headline = _v(rec, 'Growth Source Headline', '')
+        source_url = _v(rec, 'Growth Source Link', '')
+
+        if category and not category.lower().startswith('no recent'):
+            growth_events.append(
+                '<div class="growth-event">'
+                + '<span class="pill purple">'
+                + html.escape(category)
+                + '</span>'
+                + (
+                    '<div class="growth-note"><b>'
+                    + html.escape(headline)
+                    + '</b></div>'
+                    if headline else ''
                 )
-        growth_html = ''.join(growth_events) if growth_events else '<span class="muted">No recent growth events identified</span>' 
+            )
+
+            try:
+                parsed = urlsplit(source_url)
+
+                if parsed.scheme in ('http', 'https') and parsed.netloc:
+                    growth_events.append(
+                        '<div style="margin-top:8px;">'
+                        '<a href="' + html.escape(source_url, quote=True)
+                        + '" rel="noopener noreferrer" target="_blank">'
+                        'Read source article ↗</a></div>'
+                    )
+            except ValueError:
+                pass
+
+            growth_events.append('</div>')
+
+        growth_html = (
+            ''.join(growth_events)
+            if growth_events
+            else '<span class="muted">No growth events provided</span>'
+        )
+       
         trs.append(f'''<tr>
           <td>{_h(rec, 'Company ID')}</td>
           <td><span class="company-name">{_h(rec, 'Company Name')}</span>
@@ -1539,9 +1568,9 @@ def _format_account_summary_table_html(frame=None) -> str:
           <td><span class="avail {availability.lower()}">{availability} contact coverage</span>
             <div class="field">{contact_count} mapped contact(s) · Contact channels mapped</div>
             <div class="muted">{html.escape(role_mix)}</div></td>
-          <td><div class="spend-group"><span class="spend-label">Marketing spend · annual</span>
+          <td><div class="spend-group"><span class="spend-label">Est. marketing spend · annual</span>
                 <strong>{_h(rec, 'Estimated Annual Marketing Spend Range (USD)')}</strong></div>
-              <div class="spend-group"><span class="spend-label">Advertising spend · annual</span>
+              <div class="spend-group"><span class="spend-label">Est. advertising spend · annual</span>
                 <strong>{_h(rec, 'Estimated Annual Advertising Spend Range (USD)')}</strong></div></td>
           <td><div class="field"><b>Marketing:</b> {_h(rec, 'Marketing / CRM Platforms')}</div>
             <div class="field"><b>Ad platforms:</b> {_h(rec, 'AdTech Platforms')}</div>
@@ -1613,7 +1642,7 @@ def _brief_bant_reason(rec):
         need = 'Current advertising signals show limited demand for an additional channel; explore audience-fit and campaign objectives before pitching.'
 
     if timeline_score >= 80:
-        timeline = f'Recent buying signals and a near-term {growth.lower()} create a timely reason to contact the account now.' if growth not in ('','—') else 'Recent buying signals suggest that outreach should happen soon.'
+        timeline = f'Recent buying signals alongside documented {growth.lower()} provide a relevant reason for sales to initiate a discovery conversation.' if growth not in ('','—') else 'Recent buying signals suggest that outreach should happen soon.'
     elif timeline_score >= 50:
         timeline = 'Interest is present, but the campaign decision window is not immediate; confirm launch dates and review timing with the prospect.'
     else:
@@ -1630,7 +1659,7 @@ def _priority_explanation(rec):
     _, count, roles = _contactability(rec)
     if priority == 'High':
         if category not in ('', '—') and window not in ('', '—'):
-            return f'Prioritize outreach: strong advertising fit and accessible decision-makers align with the upcoming {category.lower()}.'
+            return f'Prioritize outreach: strong advertising fit and accessible decision-makers align with its documented {category.lower()} positioning.'
         return 'Prioritize outreach: advertising investment, buyer access and active demand point to a strong sales opportunity.'
     if priority == 'Medium':
         return 'Schedule discovery to confirm campaign budget, the right decision-maker and when the next advertising initiative will begin.'
@@ -1813,14 +1842,36 @@ def lead_scoring_page(df=None):
                 break
             key=task['key'];title_ph,progress_ph,log_ph,result_ph=shells[key]
             title_ph.markdown(f"<div class='task-card-header'><div class='task-name'><span class='step-label'>STEP {idx+1} — </span>{html.escape(task['name'])} {status_dot('#f0c040',12)}<span style='color:#b45309'>— Running</span></div></div>",unsafe_allow_html=True)
-            lines=STEP_LOGS[key];msg=''
-            for j,line in enumerate(lines,1):
-                ts=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                msg+=f"<div class='agent-log-line info'><span class='source-tag'>{ts}</span> {line}</div>"
-                shown=f"<div class='agent-log-box'>{msg}</div>"
-                log_ph.markdown(shown,unsafe_allow_html=True)
-                pct=int(j/len(lines)*100)
-                progress_ph.markdown(f"<div style='font-size:12px;font-weight:600'>Executing... {pct}%</div><progress value='{pct}' max='100' class='progress-inline'></progress>",unsafe_allow_html=True)
+            # Match Data Engineer activity logs: step heading, standard activity,
+            # and a bold green completion entry. The stored HTML is also used
+            # on subsequent Streamlit reruns so the styling remains consistent.
+            lines = STEP_LOGS[key]
+            started_at = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            msg = (
+                f"<div class='agent-log-line title'>"
+                f"{html.escape(started_at)} STEP {idx + 1} \u2014 {html.escape(task['name'])}"
+                "</div>"
+            )
+            for j, line in enumerate(lines, 1):
+                ts = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                is_final = (j == len(lines))
+                cls = 'success' if is_final else 'info'
+                # Inline weight makes the final entry bold even if a host CSS
+                # definition supplies only the text color for .success.
+                extra_style = " style='color:#15803d;font-weight:700'" if is_final else ''
+                msg += (
+                    f"<div class='agent-log-line {cls}'{extra_style}>"
+                    f"{html.escape(ts)} {html.escape(line)}"
+                    "</div>"
+                )
+                shown = f"<div class='agent-log-box'>{msg}</div>"
+                log_ph.markdown(shown, unsafe_allow_html=True)
+                pct = int(j / len(lines) * 100)
+                progress_ph.markdown(
+                    f"<div style='font-size:12px;font-weight:600'>Executing... {pct}%</div>"
+                    f"<progress value='{pct}' max='100' class='progress-inline'></progress>",
+                    unsafe_allow_html=True,
+                )
                 time.sleep(SIMULATE_TIME_PER_STEP)
             st.session_state['lead_step_logs'][key]=shown
             st.session_state['lead_completed_steps'].add(key)
