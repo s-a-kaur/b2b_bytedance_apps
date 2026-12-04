@@ -781,7 +781,7 @@ TASKS = [
     {"name": "Growth & Risk Signals", "icon": "📈", "cols": ["Growth Signal Category", "Growth Source Headline", "Growth Signal Details", "Growth Signal Timing", "Growth Source Link"]},
 ]
 
-STEP_LOGS = [['🎯 Initializing Website Extraction Utility Agent.', '🌐 Extracting company websites via Google Search Crawler and LLM ranking...', '🔗 Identifying official domain and key web properties (regional sites, subdomains, social handles).', '✅ Website extracted successfully.'], ['🧩 Performing entity resolution — UID generation, fuzzy matching variants, and deduplication across sources.', '🧹 Checking company names, websites and mandatory fields.', '🔤 Standardizing company names, domains and country values.', '🔎 Checking for duplicate records within the uploaded batch.', '📌 Locking canonical entity records for downstream enrichment.', '🚫 Flagging invalid, junk and duplicate records for exclusion.', '🧪 Reviewing data quality and integrity.', '✅ Cleansing completed — review excluded records in the results panel.'], ['🚀 Initializing Firmographic Enrichment Agent.....', '📞 Hitting vendor firmographic APIs with the canonical Company UID, Name and Domain.', '🏛️ Extracting legal name, founding year, HQ location, and global office footprint.', '👥 Reconciling employee range and revenue bands from multiple data providers.', '🏭 Classifying industry, sub-industry, and key segments', '📰 Crawling company website sections — About Us, Newsroom, Product & Services, Contact Us.', '🧠 Converting unstructured page content into structured company overview and positioning signals.', '🧪 Reviewing data quality and integrity.', '✅ Firmographic snapshot enriched successfully.'], ['🧪 Initializing Technographic + Spend Agent...', '🔌 Hitting technographic vendor APIs and public fingerprints for the detected domains.', '🌐 Running website crawlers to detect e-commerce platforms, advertising pixels, tags and digital channels.', '🗂️ Mapping raw product names into normalized categories (CRM, Marketing Automation, AdTech, E-commerce, Advertising Pixels).', '📊 Assessing digital maturity based on marketing stack depth and advertising technology adoption.', '🌐 Fetching third-party modeled spend ranges for marketing and advertising.', '📊 Normalizing spend buckets into consistent annual ranges for account planning.', '🧪 Reviewing data quality and integrity.', '✅ Technology stack and estimated spend profile prepared'], ['🧠 Initializing Intent Analysis Agent...', '🌐 Fetching intent signals from external vendor data APIs.', '🔍 Processing aggregated behavioral signals across paid social, video advertising, social commerce and customer acquisition.', '📊 Analyzing keyword frequency, recency, and surge patterns from vendor feeds.', '🧠 Leveraging LLM reasoning to contextualize keywords, infer buying themes, and map signals to standardized advertising domains.', '🏷️ Scoring intent strength using vendor-provided models and signal depth.', '🧩 Identifying competing advertising platforms based on observed research behavior.', '⏱️ Determining buying-stage and intent priority tier.', '🧪 Reviewing data quality and integrity.', '✅ Third-party intent signals identified'], ['👥 Initializing Contact Information Enrichment Agent...', '📞 Hitting vendor APIs to retrieve relevant contacts across marketing, advertising, media, growth and e-commerce functions.', '🎯 Prioritizing decision-makers by job function, title and seniority.', '📧 Retrieving business emails and phone numbers.', '🔎 Reviewing contact completeness and available verification status.', '🧩 Consolidating relevant contacts into the account profile.', '✅ Contact information prepared'], ['🛰️ Initializing Growth & Risk Signal Detection Agent for "{company}"...', '📰 Fetching last 12 months of news, press releases, blogs and regulatory disclosures mentioning "{company}".', '🧽 Deduplicating articles and filtering for high-relevance company events.', '🧠 Running LLM-based theme classification using the GTM taxonomy.', '📌 Identifying growth events and strategic initiatives relevant to marketing and advertising.', '📊 Adding context from strategic outlook, customer and market focus, and competitor actions.', '🔗 Attaching source URL, timestamp and theme/sub-theme label to each signal.', '🧪 Reviewing data quality and integrity.', '✅ Prioritized growth signal cards prepared for "{company}".']]
+STEP_LOGS = [['🎯 Initializing Website Extraction Utility Agent.', '🌐 Extracting company websites via Google Search Crawler and LLM ranking...', '🔗 Identifying official domain and key web properties (regional sites, subdomains, social handles).', '✅ Website extracted successfully.'], ['🧩 Performing entity resolution — UID generation, fuzzy matching variants, and deduplication across sources.', '🧹 Checking company names, websites and mandatory fields.', '🔤 Standardizing company names, domains and country values.', '🔎 Checking for duplicate records within the uploaded batch.', '📌 Locking canonical entity records for downstream enrichment.', '🚫 Flagging invalid, junk and duplicate records for exclusion.', '🧪 Reviewing data quality and integrity.', '✅ Cleansing completed — review excluded records in the results panel.'], ['🚀 Initializing Firmographic Enrichment Agent.....', '📞 Hitting vendor firmographic APIs with the canonical Company UID, Name and Domain.', '🏛️ Extracting legal name, founding year, HQ location, and global office footprint.', '👥 Reconciling employee range and revenue bands from multiple data providers.', '🏭 Classifying industry, sub-industry, and key segments', '📰 Crawling company website sections — About Us, Newsroom, Product & Services, Contact Us.', '🧠 Converting unstructured page content into structured company overview and positioning signals.', '🧪 Reviewing data quality and integrity.', '✅ Firmographic snapshot enriched successfully.'], ['🧪 Initializing Technographic + Spend Agent...', '🔌 Hitting technographic vendor APIs and public fingerprints for the detected domains.', '🌐 Running website crawlers to detect e-commerce platforms, advertising pixels, tags and digital channels.', '🗂️ Mapping raw product names into normalized categories (CRM, Marketing Automation, AdTech, E-commerce, Advertising Pixels).', '📊 Assessing digital maturity based on marketing stack depth and advertising technology adoption.', '🌐 Fetching third-party modeled spend ranges for marketing and advertising.', '📊 Normalizing spend buckets into consistent annual ranges for account planning.', '🧪 Reviewing data quality and integrity.', '✅ Technology stack and estimated spend profile prepared'], ['🧠 Initializing Intent Analysis Agent...', '🌐 Fetching intent signals from external vendor data APIs.', '🔍 Processing aggregated behavioral signals across paid social, video advertising, social commerce and Lead acquisition.', '📊 Analyzing keyword frequency, recency, and surge patterns from vendor feeds.', '🧠 Leveraging LLM reasoning to contextualize keywords, infer buying themes, and map signals to standardized advertising domains.', '🏷️ Scoring intent strength using vendor-provided models and signal depth.', '🧩 Identifying competing advertising platforms based on observed research behavior.', '⏱️ Determining buying-stage and intent priority tier.', '🧪 Reviewing data quality and integrity.', '✅ Third-party intent signals identified'], ['👥 Initializing Contact Information Enrichment Agent...', '📞 Hitting vendor APIs to retrieve relevant contacts across marketing, advertising, media, growth and e-commerce functions.', '🎯 Prioritizing decision-makers by job function, title and seniority.', '📧 Retrieving business emails and phone numbers.', '🔎 Reviewing contact completeness and available verification status.', '🧩 Consolidating relevant contacts into the account profile.', '✅ Contact information prepared'], ['🛰️ Initializing Growth & Risk Signal Detection Agent for "{company}"...', '📰 Fetching last 12 months of news, press releases, blogs and regulatory disclosures mentioning "{company}".', '🧽 Deduplicating articles and filtering for high-relevance company events.', '🧠 Running LLM-based theme classification using the GTM taxonomy.', '📌 Identifying growth events and strategic initiatives relevant to marketing and advertising.', '📊 Adding context from strategic outlook, Lead and market focus, and competitor actions.', '🔗 Attaching source URL, timestamp and theme/sub-theme label to each signal.', '🧪 Reviewing data quality and integrity.', '✅ Prioritized growth signal cards prepared for "{company}".']]
 
 def get_agentic_steps(task_name, company, record=None, batch=None):
     """Describe workbook-backed data processing, not unexecuted vendor requests."""
@@ -805,7 +805,7 @@ def get_agentic_steps(task_name, company, record=None, batch=None):
             "Normalize company names and compare duplicate name/domain candidates.",
             "Apply the supplied junk flags and documented exclusion reasons.",
             f"Classify {accepted} accepted and {excluded} excluded records.",
-            "Retain accepted canonical company IDs for Customer 360 preparation.",
+            "Retain accepted canonical company IDs for Lead 360 preparation.",
             "Validate reconciliation between incoming, accepted and excluded counts.",
             "Entity resolution and cleansing review completed.",
         ],
@@ -816,7 +816,7 @@ def get_agentic_steps(task_name, company, record=None, batch=None):
             "Reconcile company overview and geographical footprint attributes.",
             "Check completeness of founding-year and corporate contact fields.",
             "Apply consistency checks to structured firmographic information.",
-            "Prepare the firmographic Customer 360 profile.",
+            "Prepare the firmographic Lead 360 profile.",
             "Firmographic review completed.",
         ],
         [
@@ -827,7 +827,7 @@ def get_agentic_steps(task_name, company, record=None, batch=None):
             "Assess technology-stack completeness and platform consistency.",
             "Normalize estimated marketing-spend and advertising-spend ranges separately.",
             "Verify that modeled spend is presented as an estimate, not a confirmed budget.",
-            "Prepare unified technographic and spend attributes for Customer 360.",
+            "Prepare unified technographic and spend attributes for Lead 360.",
             "Technographic and spend profiling completed.",
         ],
         [
@@ -848,7 +848,7 @@ def get_agentic_steps(task_name, company, record=None, batch=None):
             "Check availability and formatting of contact channels.",
             "Review record completeness without assuming email or phone verification.",
             "Associate contact coverage with canonical company identifiers.",
-            "Prepare the contact profile for the account view.",
+            "Prepare the contact profile for the Lead 360 view.",
             "Contact enrichment review completed.",
         ],
         [
@@ -1226,7 +1226,7 @@ def _reset_enrichment_state(clear_upload=False, reset_widget=False):
     keys = [
         "pipeline_triggered", "pipeline_has_run", "batch_status_override",
         "batch_held", "batch_counts", "stop_requested", "pipeline_company",
-        "pipeline_csafe", "customer360_filtered", "consolidated_log_text",
+        "pipeline_csafe", "Lead360_filtered", "consolidated_log_text",
         "batch_received_at", "last_pipeline_run_at", "detailed_logs_list",
         "c360_ingested_batch_key", "c360_session_table",
         "update_prompt_input", "_enrichment_run_state",
@@ -1292,7 +1292,7 @@ def _consume_enrichment_run():
 
 
 def _c360_grouped_preview_html(frame):
-    """Single scrollable C360 table, with Excel-like grouped headers in enrichment order."""
+    """Single scrollable Lead 360 table, with Excel-like grouped headers in enrichment order."""
     from collections import OrderedDict
     groups = OrderedDict([
         ("Lead Identity & Website", ("#61329a", "#f1e9ff", [
@@ -1338,7 +1338,7 @@ def _c360_grouped_preview_html(frame):
             used.update(columns)
     remainder = [name for name in frame.columns if name not in used and not name.startswith("_")]
     if remainder:
-        sections.append(("Other Customer 360 Attributes", "#475569", "#f1f5f9", remainder))
+        sections.append(("Other Lead 360 Attributes", "#475569", "#f1f5f9", remainder))
 
     first = ''.join(
         f'<th class="group" colspan="{len(cols)}" style="background:{dark}">{html.escape(label)}</th>'
@@ -1402,7 +1402,7 @@ def data_engineer_page():
     BASE_DIR = Path(__file__).resolve().parent
     # No bundled workbook is loaded as an active intake batch.
 
-    customer360_df = pd.DataFrame()
+    Lead360_df = pd.DataFrame()
     uploaded_batch_df = st.session_state.get("uploaded_df")
 
     simulate_time_per_step = 0.36
@@ -1503,7 +1503,11 @@ def data_engineer_page():
                             if st.session_state.get("active_upload_key") != upload_key:
                                 if uploaded_file.name.lower().endswith((".xlsx", ".xls")):
                                     workbook = pd.ExcelFile(uploaded_file)
-                                    sheet = "Customer360" if "Customer360" in workbook.sheet_names else workbook.sheet_names[0]
+                                    preferred_sheets = ("Lead360", "L360", "Customer360", "C360")
+                                    sheet = next(
+                                        (name for name in preferred_sheets if name in workbook.sheet_names),
+                                        workbook.sheet_names[0],
+                                    )
                                     batch = pd.read_excel(workbook, sheet_name=sheet)
                                 else:
                                     batch = pd.read_csv(uploaded_file)
@@ -1613,7 +1617,7 @@ def data_engineer_page():
             st.divider()
 
     # The uploaded intake batch is used for validation and counts only.
-    # Existing account detail expanders continue to use Customer360 reference data.
+    # Existing account detail expanders continue to use Lead360 reference data.
     uploaded_batch_df = st.session_state.get("uploaded_df")
 
     # ---------------------------
@@ -1633,17 +1637,15 @@ def data_engineer_page():
         st.markdown(
             "<h3 class='main-title'>"
             "<span style='font-size: 1.1em;'>⚙️</span> "
-            "Data Ingestion & Enrichment — Customer 360° Intelligence Pipeline"
+            "Data Ingestion & Enrichment — Lead 360° Intelligence Pipeline"
             "</h3>",
             unsafe_allow_html=True,
         )
 
-        # A visible build tag proves which code version Streamlit actually loaded.
-        st.caption(f"Pipeline build: {ENRICHMENT_BUILD} | Upload runs only after clicking Run Enrichment")
 
         st.markdown(
             "<p class='panel-desc-left'>"
-            "This console operationalizes the Customer 360° intelligence layer by orchestrating firmographic, technographic, "
+            "This console operationalizes the Lead 360° intelligence layer by orchestrating firmographic, technographic, "
             "advertising intent, contact, and growth signal enrichment. Each step provides full transparency into agent execution, "
             "data validation, and explainability outputs — ensuring a trusted foundation before downstream lead scoring, qualification"
             "and prioritization."
@@ -1935,7 +1937,7 @@ def data_engineer_page():
         pipeline_notice = st.empty()
         if st.session_state.get("pipeline_has_run", False):
             pipeline_notice.success(
-                "Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export."
+                "Enrichment review complete. Accepted Lead 360 profiles and cleansing exceptions are available for export."
             )
 
         # --- Pipeline Execution Logic ---
@@ -2185,19 +2187,19 @@ def data_engineer_page():
                                 100, text=f"Overall Pipeline Progress — {total_tasks}/{total_tasks} tasks complete"
                             )
                             pipeline_notice.success(
-                                "Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export."
+                                "Enrichment review complete. Accepted Lead 360 profiles and cleansing exceptions are available for export."
                             )
 
                             csafe = re.sub(r"[^a-z0-9]+", "_", name_str.lower()).strip("_") or "company"
 
-                            customer360_filtered = uploaded_batch_df.loc[~_excluded_mask(uploaded_batch_df)].copy()
-                            customer360_filtered.rename(
+                            Lead360_filtered = uploaded_batch_df.loc[~_excluded_mask(uploaded_batch_df)].copy()
+                            Lead360_filtered.rename(
                                 columns={"company_name": "Company Name"}, inplace=True
                             )
-                            customer360_filtered.drop(
+                            Lead360_filtered.drop(
                                 columns=["lead_priority_label"], errors="ignore", inplace=True
                             )
-                            # Remove internal processing and junk-related columns from Customer 360
+                            # Remove internal processing and junk-related columns from Lead 360
                             columns_to_remove = [
                                 "Junk Flag (Yes/No)",
                                 "Junk Reason",
@@ -2206,7 +2208,7 @@ def data_engineer_page():
                                 "Additional Growth Signal Timing",
                             ]
 
-                            customer360_filtered.drop(
+                            Lead360_filtered.drop(
                                 columns=columns_to_remove,
                                 errors="ignore",
                                 inplace=True
@@ -2222,7 +2224,7 @@ def data_engineer_page():
                             render_batch_card("complete")
                             st.session_state.pipeline_company    = name_str
                             st.session_state.pipeline_csafe      = csafe
-                            st.session_state.customer360_filtered = customer360_filtered
+                            st.session_state.Lead360_filtered = Lead360_filtered
                             st.session_state.consolidated_log_text = consolidated_log_text
                             # Do not expose Run Again automatically: old button events
                             # cannot reenter this expensive pipeline on the same upload.
@@ -2248,19 +2250,19 @@ def data_engineer_page():
 
             if last_company and current_company and last_company == current_company:
                 csafe                = st.session_state.get("pipeline_csafe", "company")
-                customer360_filtered = st.session_state.get("customer360_filtered")
+                Lead360_filtered = st.session_state.get("Lead360_filtered")
                 consolidated_log_text = st.session_state.get("consolidated_log_text", "")
 
-                if customer360_filtered is not None:
+                if Lead360_filtered is not None:
                     dl_col1, dl_col2 = st.columns(2)
 
                     with dl_col1:
                         st.download_button(
-                            label="📥 Download Customer 360",
-                            data=customer360_filtered.to_csv(index=False).encode("utf-8"),
-                            file_name="accepted_batch_customer360.csv",
+                            label="📥 Download Lead 360",
+                            data=Lead360_filtered.to_csv(index=False).encode("utf-8"),
+                            file_name="accepted_batch_Lead360.csv",
                             mime="text/csv",
-                            key="download_customer360",
+                            key="download_Lead360",
                         )
 
                     with dl_col2:
@@ -2273,9 +2275,9 @@ def data_engineer_page():
                         )
 
                      # ------------------------------------
-                    # CUSTOMER 360: PREVIEW -> CONFIRM -> SESSION INGESTION
+                    # Lead 360: PREVIEW -> CONFIRM -> SESSION INGESTION
                     # ------------------------------------
-                    c360_preview_df = customer360_filtered.drop(
+                    c360_preview_df = Lead360_filtered.drop(
                         columns=["_company_key"], errors="ignore"
                     ).rename(columns={"unique_id": "Unique ID"}).reset_index(drop=True)
 
@@ -2284,16 +2286,16 @@ def data_engineer_page():
                     already_ingested = st.session_state.get("c360_ingested_batch_key") == batch_key
                     if already_ingested:
                         st.success(
-                            f"Successfully enriched and ingested {len(c360_preview_df):,} accepted leads "
-                            "into the Customer 360 table."
+                            f"Successfully enriched and added {len(c360_preview_df):,} accepted leads "
+                            "to the Lead 360 review table."
                         )
                     else:
-                        st.subheader("Customer 360 Ingestion Review")
+                        st.subheader("Lead 360 Ingestion Review")
                         st.markdown(
-                            f"**Customer 360 Preview** · {len(c360_preview_df):,} accepted accounts. "
+                            f"**Lead 360 Preview** · {len(c360_preview_df):,} accepted leads. "
                             "Fields are grouped by enrichment stage; scroll horizontally to review."
                         )
-                        # Only one table: full C360 data with grouped and color-coded headers.
+                        # Only one table: full Lead 360 data with grouped and color-coded headers.
                         # Render the full HTML document as HTML, not Markdown. The
                         # multiline, indented markup otherwise appears as raw code/text.
                         import streamlit.components.v1 as components
@@ -2303,7 +2305,7 @@ def data_engineer_page():
                             scrolling=True,
                         )
                         if st.button(
-                            "Confirm & Add to Customer 360",
+                            "Confirm & Add to Lead 360",
                             key="confirm_c360_ingestion",
                             type="primary",
                         ):

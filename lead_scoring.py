@@ -825,6 +825,7 @@ progress.progress-inline::-moz-progress-bar {
 }
 .agent-log-line.success {
     color: #1b7f3b;
+    font-weight: 700;
 }
 .agent-log-line.meta {
     color: #777;
@@ -1084,6 +1085,7 @@ progress.progress-inline::-moz-progress-bar {
 }
 .agent-log-line.success {
     color: #1b7f3b;
+    font-weight: 700;
 }
 .agent-log-line.meta {
     color: #777;
@@ -1282,13 +1284,14 @@ progress.progress-inline::-moz-progress-bar {
 
 # --------------------------------------------------
 # LEAD QUALIFICATION & PRIORITIZATION
-# Workbook-backed Customer 360 and BANT prioritization
+# Workbook-backed Lead 360 and BANT prioritization
 # --------------------------------------------------
 
 from copy import deepcopy
 import json
 
 SOURCE_FILE = "Lead_Prioritization_Data.xlsx"
+SOURCE_ALIASES = (SOURCE_FILE, "lead_prioritization_data.xlsx")
 
 BANT_CATEGORIES = [
     {
@@ -1352,28 +1355,28 @@ BANT_CATEGORIES = [
 ]
 
 ALL_TASKS = [
-    {"name": "Loading Customer 360° Data", "key": "load_data", "step_num": 1},
+    {"name": "Loading Lead 360° Data", "key": "load_data", "step_num": 1},
     {"name": "BANT Category & Signal Weights", "key": "category_weights", "step_num": 2},
     {"name": "BANT Lead Prioritization", "key": "prioritization_table", "step_num": 3},
 ]
 
 STEP_LOGS = {
     "load_data": [
-        "📥 Retrieving the inbound lead inventory and enriched Customer 360° records.",
+        "📥 Retrieving the inbound lead inventory and enriched Lead 360° records.",
         "🧹 Validating the junk flag and excluding records that did not pass data quality checks.",
         "🏢 Checking firmographics: industry, market, employee range, revenue and official domain.",
         "👥 Checking named marketing contacts, titles, business emails and phone numbers.",
         "💻 Loading advertising platforms, e-commerce technology and installed tracking pixels.",
         "💰 Loading annual marketing spend and advertising spend estimates with ranges.",
         "🎯 Loading intent segments, top sub-intents, recency and marketing growth signals.",
-        "✅ Customer 360° accounts prepared for BANT scoring.",
+        "✅ Lead 360° accounts prepared for BANT scoring.",
     ],
     "category_weights": [
         "⚖️ Reviewing Budget, Authority, Need and Timeline categories.",
         "💰 Budget: estimated marketing spend, estimated advertising spend and company scale.",
         "👥 Authority: marketing contact seniority, role fit and reachability.",
         "🎯 Need: advertising intent topics, technology stack and digital audience fit.",
-        "🗓️ Timeline: intent recency and upcoming campaign / growth-event timing.",
+        "🗓️ Timeline: intent recency and campaign / growth-event timing.",
         "🔍 Displaying category and subcategory percentages alongside the evidence rationale.",
         "✅ BANT category framework loaded.",
     ],
@@ -1392,11 +1395,8 @@ SIMULATE_TIME_PER_STEP = 0.35
 
 def _read_lead_data(passed_df=None):
     """Read the shared source workbook; use a compatible provided DataFrame as fallback."""
-    candidates = [
-        FILES_DIR / SOURCE_FILE,
-        BASE_DIR / SOURCE_FILE,
-        BASE_DIR.parent / SOURCE_FILE,
-    ]
+    candidates = [folder / filename for folder in (FILES_DIR, BASE_DIR, BASE_DIR.parent)
+                  for filename in SOURCE_ALIASES]
     for path in candidates:
         if path.is_file():
             frame = pd.read_excel(path, sheet_name=0)
@@ -1488,7 +1488,7 @@ def _contactability(rec):
 
 
 def _format_account_summary_table_html(frame=None) -> str:
-    """Account C360 with contact-role mix, spend ranges and category-to-sub-intent pairs."""
+    """Account L360 with contact-role mix, spend ranges and category-to-sub-intent pairs."""
     if frame is None:
         raw, _ = _read_lead_data()
         frame, _ = _valid_records(raw)
@@ -1514,50 +1514,30 @@ def _format_account_summary_table_html(frame=None) -> str:
             intent_html = ''.join(sections)
         else:
             intent_html = '<span class="muted">No intent signals</span>'
-        # Render the primary news and the supporting partner signal separately.
-
+        # On-screen growth summary: category, headline and source link only.
+        # The complete supporting evidence is retained in the Excel export.
         from urllib.parse import urlsplit
-
-        growth_events = []
         category = _v(rec, 'Growth Signal Category', '')
         headline = _v(rec, 'Growth Source Headline', '')
         source_url = _v(rec, 'Growth Source Link', '')
-
+        growth_events = []
         if category and not category.lower().startswith('no recent'):
-            growth_events.append(
-                '<div class="growth-event">'
-                + '<span class="pill purple">'
-                + html.escape(category)
-                + '</span>'
-                + (
-                    '<div class="growth-note"><b>'
-                    + html.escape(headline)
-                    + '</b></div>'
-                    if headline else ''
-                )
-            )
-
+            growth_events.append('<div class="growth-event"><span class="pill purple">'
+                                 + html.escape(category) + '</span>')
+            if headline:
+                growth_events.append('<div class="growth-note"><b>'
+                                     + html.escape(headline) + '</b></div>')
             try:
                 parsed = urlsplit(source_url)
-
                 if parsed.scheme in ('http', 'https') and parsed.netloc:
-                    growth_events.append(
-                        '<div style="margin-top:8px;">'
-                        '<a href="' + html.escape(source_url, quote=True)
-                        + '" rel="noopener noreferrer" target="_blank">'
-                        'Read source article ↗</a></div>'
-                    )
+                    growth_events.append('<div style="margin-top:8px;"><a href="'
+                                         + html.escape(source_url, quote=True)
+                                         + '" rel="noopener noreferrer" target="_blank">Read source article</a></div>')
             except ValueError:
                 pass
-
             growth_events.append('</div>')
-
-        growth_html = (
-            ''.join(growth_events)
-            if growth_events
-            else '<span class="muted">No growth events provided</span>'
-        )
-       
+        growth_html = (''.join(growth_events) if growth_events
+                       else '<span class="muted">No growth events provided</span>')
         trs.append(f'''<tr>
           <td>{_h(rec, 'Company ID')}</td>
           <td><span class="company-name">{_h(rec, 'Company Name')}</span>
@@ -1761,8 +1741,307 @@ def _format_weights_to_html() -> str:
     <p class='subtitle'>Expand each category to review the fixed scoring allocation and evidence rationale.</p>""" + "".join(cards) + "</body></html>"
 
 
+
+# --------------------------------------------------
+# Auditable full-batch export: workbook with focused review tabs.
+# All evidence and scores are drawn from the source workbook; no external
+# enrichment or score recomputation occurs when this file is created.
+# --------------------------------------------------
+def _xlsx_value(value):
+    """Normalize pandas/numpy values and prevent formula injection in exports."""
+    if value is None:
+        return None
+    try:
+        if bool(pd.isna(value)):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(value, pd.Timestamp):
+        return value.to_pydatetime()
+    if hasattr(value, 'item') and not isinstance(value, (str, bytes)):
+        try:
+            value = value.item()
+        except (ValueError, TypeError, AttributeError):
+            pass
+    if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    if isinstance(value, (str, int, float, bool, datetime.date, datetime.datetime)):
+        return value
+    return str(value)
+
+
+def _export_table(workbook, title, headers, rows):
+    """Create a readable, filterable sheet with preserved source values."""
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    ws = workbook.create_sheet(title)
+    ws.sheet_view.showGridLines = False
+    ws.append(list(headers))
+    ws.row_dimensions[1].height = 38
+    header_fill = PatternFill('solid', fgColor='7500C0')
+    alternating = PatternFill('solid', fgColor='F8F5FC')
+    color_fills = {
+        'high': ('DCFCE7', '166534'),
+        'medium': ('FEF3C7', '92400E'),
+        'low': ('FEE2E2', '991B1B'),
+        'excluded': ('FEE2E2', '991B1B'),
+        'accepted': ('DCFCE7', '166534'),
+    }
+    headers = list(headers)
+    for col_index, name in enumerate(headers, start=1):
+        cell=ws.cell(1,col_index)
+        cell.fill=header_fill
+        cell.font=Font(name='Aptos',bold=True,color='FFFFFF',size=10)
+        cell.alignment=Alignment(vertical='center',wrap_text=True)
+        lower=str(name).lower()
+        if ('reason' in lower or 'details' in lower or 'rationale' in lower
+                or 'overview' in lower or 'stack' in lower):
+            width=54
+        elif 'link' in lower or 'url' in lower or 'website' in lower:
+            width=42
+        elif 'contact' in lower or 'name' in lower or 'category' in lower or 'platform' in lower:
+            width=28
+        elif 'score' in lower or 'spend' in lower or 'range' in lower:
+            width=23
+        else:
+            width=22
+        ws.column_dimensions[get_column_letter(col_index)].width=width
+    for ridx, values in enumerate(rows,start=2):
+        ws.append([_xlsx_value(v) for v in values])
+        ws.row_dimensions[ridx].height=44
+        for cidx in range(1,len(headers)+1):
+            cell=ws.cell(ridx,cidx)
+            cell.font=Font(name='Aptos',size=10,color='253047')
+            cell.alignment=Alignment(vertical='top',wrap_text=True)
+            if ridx % 2 == 0:
+                cell.fill=alternating
+            value=cell.value
+            label=headers[cidx-1]
+            if isinstance(value,datetime.datetime):
+                cell.number_format='dd mmm yyyy'
+            elif isinstance(value,(int,float)) and ('score' in label.lower()):
+                cell.number_format='0.00'
+            elif isinstance(value,(int,float)) and 'spend (usd)' in label.lower():
+                cell.number_format='"$"#,##0;[Red]("$"#,##0);-'
+            if isinstance(value,str):
+                tag=value.strip().lower()
+                if tag in color_fills and ('priority' in label.lower()
+                                           or 'band' in label.lower()
+                                           or 'status' in label.lower()):
+                    bg,fg=color_fills[tag]
+                    cell.fill=PatternFill('solid',fgColor=bg)
+                    cell.font=Font(name='Aptos',bold=True,size=10,color=fg)
+                if label.lower().endswith(('url','link','website')) and value.startswith(('http://','https://')):
+                    cell.hyperlink=value
+                    cell.font=Font(name='Aptos',size=10,color='7500C0',underline='single')
+    last_col=get_column_letter(len(headers))
+    ws.auto_filter.ref=f'A1:{last_col}{max(ws.max_row,1)}'
+    ws.freeze_panes='C2' if len(headers)>=3 else 'A2'
+    ws.sheet_properties.pageSetUpPr.fitToPage=True
+    return ws
+
+
+def _batch_summary_sheet(workbook, raw, valid, rejected, priority_frame):
+    """Human-readable front page with reconciliation and exact exclusion reasons."""
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    ws=workbook.active
+    ws.title='Batch Summary'
+    ws.sheet_view.showGridLines=False
+    for col in 'ABCDEFGH':
+        ws.column_dimensions[col].width=20 if col != 'B' else 29
+    ws.column_dimensions['C'].width=84
+    ws.column_dimensions['D'].width=30
+    ws.column_dimensions['E'].width=46
+    ws.column_dimensions['F'].width=21
+    ws.merge_cells('A1:H2')
+    ws['A1']='B2B GROWTH INTELLIGENCE | BATCH REVIEW'
+    for row in ws['A1:H2']:
+        for title_cell in row:
+            title_cell.fill=PatternFill('solid',fgColor='7500C0')
+    ws['A1'].font=Font(name='Aptos Display',size=20,color='FFFFFF',bold=True)
+    ws['A1'].alignment=Alignment(vertical='center',indent=1)
+    ws.row_dimensions[1].height=24
+    ws.row_dimensions[2].height=22
+    ws.merge_cells('A3:H3')
+    ws['A3']='Workbook-backed lead intake, cleansing, enrichment and explainable BANT review'
+    ws['A3'].font=Font(name='Aptos',size=11,color='64748B',italic=True)
+    priorities=priority_frame['Priority'].value_counts()
+    metrics=[('RECEIVED',len(raw)),('ACCEPTED',len(valid)),
+             ('EXCLUDED',len(rejected)),('BANT PRIORITIZED',len(priority_frame))]
+    for i,(name,value) in enumerate(metrics):
+        col=1+2*i
+        col1=get_column_letter(col)
+        col2=get_column_letter(col+1)
+        ws.merge_cells(f'{col1}5:{col2}5')
+        ws.merge_cells(f'{col1}6:{col2}7')
+        a=ws[f'{col1}5'];a.value=name
+        a.font=Font(name='Aptos',size=10,bold=True,color='665975')
+        a.fill=PatternFill('solid',fgColor='F4EDFA')
+        a.alignment=Alignment(horizontal='center',vertical='center')
+        b=ws[f'{col1}6'];b.value=value
+        b.font=Font(name='Aptos Display',size=26,bold=True,color='7500C0' if i != 2 else 'C03939')
+        b.fill=PatternFill('solid',fgColor='F4EDFA')
+        b.alignment=Alignment(horizontal='center',vertical='center')
+    ws.merge_cells('A9:H9')
+    ws['A9']=f'Reconciliation: {len(raw)} received = {len(valid)} accepted + {len(rejected)} excluded'
+    ws['A9'].font=Font(name='Aptos',size=12,bold=True,color='1D6B45')
+    ws['A11']='PRIORITY DISTRIBUTION | ACCEPTED LEADS'
+    ws['A11'].font=Font(name='Aptos',size=12,bold=True,color='7500C0')
+    for i,p in enumerate(['High','Medium','Low'],start=12):
+        ws.cell(i,1).value=p
+        ws.cell(i,2).value=int(priorities.get(p,0))
+        ws.cell(i,1).font=Font(name='Aptos',bold=True,color={'High':'16713A','Medium':'A66208','Low':'AA3030'}[p])
+        ws.cell(i,2).font=Font(name='Aptos',bold=True,color='263142')
+    ws['A16']='EXCLUDED RECORDS & SUPPLIED CLEANSING REASONS'
+    ws['A16'].font=Font(name='Aptos',size=12,bold=True,color='7500C0')
+    for j,head in enumerate(['Lead ID','Company Name','Cleansing Reason'],start=1):
+        ws.cell(17,j).value=head
+        ws.cell(17,j).font=Font(name='Aptos',bold=True,color='FFFFFF')
+        ws.cell(17,j).fill=PatternFill('solid',fgColor='46205E')
+    for j,(_,rec) in enumerate(rejected.iterrows(),start=18):
+        for c,name in enumerate(('Company ID','Company Name','Junk Reason'),start=1):
+            cell=ws.cell(j,c)
+            cell.value=_xlsx_value(rec.get(name))
+            cell.alignment=Alignment(vertical='top',wrap_text=True)
+            cell.font=Font(name='Aptos',size=10,color='374151')
+        ws.row_dimensions[j].height=43
+    note_row=21+len(rejected)
+    ws.merge_cells(start_row=note_row,start_column=1,end_row=note_row,end_column=8)
+    ws.cell(note_row,1).value='Scores, intent, spend and account attributes come from the supplied illustrative workbook; not independently verified.'
+    ws.cell(note_row,1).font=Font(name='Aptos',size=10,color='64748B',italic=True)
+    ws.merge_cells(start_row=note_row+1,start_column=1,end_row=note_row+1,end_column=8)
+    ws.cell(note_row+1,1).value='BANT composite scores and labels are retained from the source data; this export does not recompute model scores.'
+    ws.cell(note_row+1,1).font=Font(name='Aptos',size=10,color='64748B',italic=True)
+    ws.freeze_panes='A4'
+    ws.print_options.horizontalCentered=True
+    return ws
+
+
+@st.cache_data(show_spinner=False)
+def _build_lead_review_excel(raw_df, valid_df, excluded_df, priority_df, summary_only=False):
+    """Create a downloaded Excel workbook; include rejections even though they are not scored."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    wb=Workbook()
+    _batch_summary_sheet(wb,raw_df,valid_df,excluded_df,priority_df)
+    rejection_headers=['Company ID','Company Name','Junk Flag (Yes/No)',
+                       'Junk Reason','Lead Processing Status','Cleansing Review Note',
+                       'Inbound Website','Inbound Contact Name','Inbound Contact Email']
+    _export_table(wb,'Excluded Leads',rejection_headers,
+                  [[rec.get(c) for c in rejection_headers] for _,rec in excluded_df.iterrows()])
+    if not summary_only:
+        # BANT table is ranked, preserving all four component scores and explanatory rationales.
+        bant_headers=['Rank','Lead ID','Account Name','Industry','Priority','BANT Score']
+        for dimension in ('Budget','Authority','Need','Timeline'):
+            bant_headers.extend([dimension+' Score',dimension+' Band',dimension+' Explanation'])
+        bant_headers.extend(['Priority Rationale','Suggested Sales Action'])
+        bant_rows=[]
+        for rank,(_,r) in enumerate(priority_df.iterrows(),start=1):
+            priority=r.get('Priority','')
+            action={'High':'Prioritize outreach; validate weaker BANT dimensions',
+                    'Medium':'Discovery and validation of remaining BANT gaps',
+                    'Low':'Nurture until stronger intent or timing evidence emerges'}.get(priority,'Review')
+            row=[rank,r.get('Lead ID'),r.get('Account Name'),r.get('Industry'),priority,r.get('BANT Score')]
+            for dimension in ('Budget','Authority','Need','Timeline'):
+                row.extend([r.get(dimension),r.get(dimension+' Band'),r.get(dimension+' Reason')])
+            row.extend([r.get('Priority Rationale'),action])
+            bant_rows.append(row)
+        _export_table(wb,'BANT Prioritization',bant_headers,bant_rows)
+        # Original 82 source fields and lead priority explanations in a single audit view.
+        valid_sorted=valid_df.copy()
+        rank_order={str(rec['Lead ID']):i for i,(_,rec) in enumerate(priority_df.iterrows())}
+        valid_sorted['_export_rank']=valid_sorted['Company ID'].astype(str).map(rank_order)
+        valid_sorted=valid_sorted.sort_values('_export_rank').drop(columns=['_export_rank'])
+        by_id={str(rec['Lead ID']):rec for _,rec in priority_df.iterrows()}
+        full_headers=list(valid_sorted.columns)+['Priority Rationale','Budget Explanation',
+                    'Authority Explanation','Need Explanation','Timeline Explanation']
+        full_rows=[]
+        for _,rec in valid_sorted.iterrows():
+            p=by_id.get(str(rec.get('Company ID')),{})
+            full_rows.append([rec.get(c) for c in valid_sorted.columns]
+                 +[p.get('Priority Rationale'),p.get('Budget Reason'),p.get('Authority Reason'),
+                   p.get('Need Reason'),p.get('Timeline Reason')])
+        _export_table(wb,'Complete Lead 360',full_headers,full_rows)
+        # Focused evidence tabs avoid forcing sales users to navigate 82 columns.
+        tech_fields=['Company ID','Company Name','Industry / Segment','Revenue Range (USD)',
+           'Employee Range','Marketing / CRM Platforms','AdTech Platforms','E-commerce Technology',
+           'Advertising Pixels / Tags','Digital Presence / Channels',
+           'Estimated Annual Marketing Spend (USD)','Estimated Annual Marketing Spend Range (USD)',
+           'Estimated Annual Advertising Spend (USD)','Estimated Annual Advertising Spend Range (USD)',
+           'Advertising Spend Tier']
+        _export_table(wb,'Technology & Spend',tech_fields,
+                      [[rec.get(c) for c in tech_fields] for _,rec in valid_sorted.iterrows()])
+        contact_headers=['Company ID','Company Name','Contact No','Name','Title','Seniority',
+                          'Business Email','Email Status','Phone Number']
+        contact_rows=[]
+        for _,rec in valid_sorted.iterrows():
+            for n in (1,2):
+                prefix=f'Contact {n} '
+                if any(pd.notna(rec.get(prefix+x)) and str(rec.get(prefix+x)).strip()
+                       for x in ('Name','Title','Business Email','Phone Number')):
+                    contact_rows.append([rec.get('Company ID'),rec.get('Company Name'),n]
+                        +[rec.get(prefix+x) for x in ('Name','Title','Seniority','Business Email','Email Status','Phone Number')])
+        _export_table(wb,'Contacts',contact_headers,contact_rows)
+        intent_fields=['Company ID','Company Name','Advertising Intent Segment',
+            'Intent Score (0-100)','Intent Recency (Days)']
+        for n in (1,2,3):
+            intent_fields.extend([f'Intent Category {n}',f'Intent Category {n} Score (0-100)'])
+            intent_fields.extend([f'Intent Category {n} Sub-Intent {i}' for i in (1,2,3)])
+        _export_table(wb,'Intent Signals',intent_fields,
+                     [[rec.get(c) for c in intent_fields] for _,rec in valid_sorted.iterrows()])
+        growth_fields=['Company ID','Company Name','Growth Signal Category','Growth Source Headline',
+            'Growth Signal Details','Growth Signal Timing','Growth Evidence Source Type',
+            'Growth Source Link','Additional Growth Signal','Additional Growth Signal Timing']
+        _export_table(wb,'Growth Evidence',growth_fields,
+                     [[rec.get(c) for c in growth_fields] for _,rec in valid_sorted.iterrows()])
+        weights_rows=[]
+        for category in BANT_CATEGORIES:
+            for label,pct in category['breakdown']:
+                weights_rows.append([category['title'],category['weight'],label,pct,category['desc']])
+        _export_table(wb,'BANT Scoring Guide',
+                ['BANT Dimension','Composite Weight (%)','Supporting Signal','Within-Dimension Weight (%)','Interpretation'],
+                weights_rows)
+    out=BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def _render_completed_task(key, raw_df, valid_df, excluded_df, priority_df):
+    """Render task content and put full Excel download directly after the BANT table."""
+    if key=='load_data':
+        components.html(_format_account_summary_table_html(valid_df),height=680,scrolling=True)
+    elif key=='category_weights':
+        components.html(_format_weights_to_html(),height=880,scrolling=True)
+    else:
+        components.html(_format_prioritization_table_html(priority_df),height=700,scrolling=True)
+        st.caption('Review the prioritized leads and download the CRM-ready Excel with enriched lead intelligence, contact details, BANT assessments and actionable sales insights')
+        _static_download(
+            'CRM_Ready_Lead_Prioritization_Review.xlsx',
+            'Download CRM-Ready Lead List (Excel)',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'lead_full_review_download',
+        )
+
+
+def _static_download(filename, label, mime, key):
+    """Download an approved static artifact from Files/ without rebuilding it."""
+    path = FILES_DIR / filename
+    if not path.is_file():
+        st.warning(f'Download file missing: Files/{filename}')
+        return
+    st.download_button(
+        label=label,
+        data=path.read_bytes(),
+        file_name=filename,
+        mime=mime,
+        key=key,
+        use_container_width=False,
+        type='primary',
+    )
+
 def lead_scoring_page(df=None):
-    """Customer360 -> BANT weights -> account prioritization, using the shared workbook."""
+    """Lead360 -> BANT weights -> account prioritization, using the shared workbook."""
     st.markdown(_get_global_css(),unsafe_allow_html=True)
     try:
         raw, source=_read_lead_data(df)
@@ -1782,7 +2061,7 @@ def lead_scoring_page(df=None):
     result_df=_build_prioritization_frame(valid)
     st.session_state['lead_prioritization_df']=result_df
     st.markdown("<h3 class='main-title'>🎯 Lead Qualification &amp; Prioritization — BANT Intelligence Engine</h3>",unsafe_allow_html=True)
-    st.markdown("<p class='panel-desc-left'>Review enriched customer intelligence across firmographics, marketing contacts, advertising technologies, estimated marketing and advertising spend, intent and growth. The BANT framework organizes account-level evidence into priority rankings and explainable sales outreach rationales.</p>",unsafe_allow_html=True)
+    st.markdown("<p class='panel-desc-left'>Review enriched lead intelligence across firmographics, marketing contacts, advertising technologies, estimated marketing and advertising spend, intent and growth. The BANT framework organizes account-level evidence into priority rankings and explainable sales outreach rationales.</p>",unsafe_allow_html=True)
 
     a,b,c=st.columns([1.2,1.2,6.6])
     with a:
@@ -1804,7 +2083,7 @@ def lead_scoring_page(df=None):
         st.session_state['lead_run_id']+=1
 
     exp_labels={
-        'load_data':'📊 View Customer 360° Data',
+        'load_data':'📊 View Lead 360° Data',
         'category_weights':'⚖️ View BANT Category & Signal Weights',
         'prioritization_table':'🏆 View Lead Prioritization Results',
     }
@@ -1822,18 +2101,16 @@ def lead_scoring_page(df=None):
             result_ph=st.empty()
             if complete:
                 with result_ph.container():
-                    if key=='load_data':
-                        components.html(_format_account_summary_table_html(valid),height=680,scrolling=True)
-                    elif key=='category_weights':
-                        components.html(_format_weights_to_html(),height=880,scrolling=True)
-                    else:
-                        components.html(_format_prioritization_table_html(result_df),height=700,scrolling=True)
+                    _render_completed_task(key,raw,valid,excluded,result_df)
             else:
                 result_ph.markdown("<div class='output-box'>(no results yet)</div>",unsafe_allow_html=True)
         shells[key]=(title_ph,progress_ph,log_ph,result_ph)
         st.markdown('</div>',unsafe_allow_html=True)
 
     overall=st.empty()
+    if (not run and not st.session_state.get('lead_stop_requested',False)
+            and all(t['key'] in st.session_state['lead_completed_steps'] for t in ALL_TASKS)):
+        overall.progress(100,text='Overall Pipeline Progress - 3/3 complete')
     if run:
         overall.progress(0,text='Overall Pipeline Progress')
         for idx,task in enumerate(ALL_TASKS):
@@ -1878,14 +2155,9 @@ def lead_scoring_page(df=None):
             progress_ph.empty()
             title_ph.markdown(f"<div class='task-card-header'><div class='task-name'><span class='step-label'>STEP {idx+1} — </span>{html.escape(task['name'])} {status_dot('#2db24a',12)}<span style='color:#15803d'>— Complete</span></div></div>",unsafe_allow_html=True)
             with result_ph.container():
-                if key=='load_data':
-                    components.html(_format_account_summary_table_html(valid),height=680,scrolling=True)
-                elif key=='category_weights':
-                    components.html(_format_weights_to_html(),height=880,scrolling=True)
-                else:
-                    components.html(_format_prioritization_table_html(result_df),height=700,scrolling=True)
+                _render_completed_task(key,raw,valid,excluded,result_df)
             overall.progress(int((idx+1)/len(ALL_TASKS)*100),text=f'Overall Pipeline Progress — {idx+1}/{len(ALL_TASKS)} complete')
-        overall.empty()
+        # Leave the final overall progress available for review after completion.
 
 
     # Current batch and cumulative platform report stays visible after widget reruns.
@@ -1895,8 +2167,8 @@ def lead_scoring_page(df=None):
     )
 
     if pipeline_complete:
-        # The scoring workbook holds the entire intake batch (including junk records).
-        # Only the accepted portion is scored and exported to CRM-ready CSV.
+        # The source workbook holds the entire intake batch (including excluded records).
+        # Accepted accounts are prioritized; rejected reasons remain reviewable.
         batch_received = len(raw)
         batch_accepted = len(valid)
         batch_excluded = len(excluded)
@@ -1936,15 +2208,55 @@ def lead_scoring_page(df=None):
                 '</div>'
             )
 
+        # Compact KPI strip and stacked priority distribution.
+        def _compact_kpi(label, value, color, detail):
+            return (
+                '<div style="flex:1;min-width:0;background:#f8fafc;border-radius:9px;'
+                'padding:10px 13px;border:1px solid #e2e8f0;">'
+                f'<div style="font-size:11px;color:#64748b;font-weight:650;">{label}</div>'
+                f'<div style="font-size:25px;color:{color};font-weight:800;line-height:1.25;margin:3px 0;">{value:,}</div>'
+                f'<div style="font-size:11px;color:#64748b;">{detail}</div></div>'
+            )
+
+        accepted_pct = (batch_accepted / batch_received * 100) if batch_received else 0
+        excluded_pct = (batch_excluded / batch_received * 100) if batch_received else 0
         batch_cards = "".join([
-            _stat_card("Received", batch_received, "Inbound batch"),
-            _stat_card("Accepted & enriched", batch_accepted, "Ready for prioritization", "#15803d"),
-            _stat_card("Excluded", batch_excluded, "Failed cleansing checks", "#b91c1c"),
+            _compact_kpi("Ingested", batch_received, "#7500c0", "Incoming leads"),
+            _compact_kpi("Accepted", batch_accepted, "#15803d", f"{accepted_pct:.1f}% of received"),
+            _compact_kpi("Excluded", batch_excluded, "#b91c1c", f"{excluded_pct:.1f}% of received"),
         ])
-        priority_cards = "".join([
-            _stat_card("High Priority", high, "Immediate outreach", "#15803d"),
-            _stat_card("Medium Priority", medium, "Targeted follow-up", "#b45309"),
-            _stat_card("Low Priority", low, "Nurture / monitor", "#b91c1c"),
+        total_prioritized = high + medium + low
+        def _priority_segment(count, color):
+            if not count or not total_prioritized:
+                return ""
+            percent = 100 * count / total_prioritized
+            return (
+                f'<div style="flex:{count};min-width:0;background:{color};height:22px;'
+                'display:flex;align-items:center;justify-content:center;">'
+                f'<span style="font-size:11px;font-weight:750;color:#fff;">{percent:.0f}%</span></div>'
+            )
+        priority_bar = (
+            '<div style="display:flex;overflow:hidden;border-radius:7px;width:100%;'
+            'background:#e2e8f0;margin:8px 0 11px;">'
+            + _priority_segment(high, "#16864c")
+            + _priority_segment(medium, "#d38a20")
+            + _priority_segment(low, "#bd4242")
+            + '</div>'
+        )
+        def _priority_legend(label, count, hint, color):
+            return (
+                '<div style="flex:1;min-width:0;display:flex;align-items:flex-start;gap:8px;">'
+                f'<span style="background:{color};width:9px;height:9px;border-radius:50%;'
+                'margin-top:4px;flex-shrink:0;"></span>'
+                '<div>'
+                f'<div style="font-size:13px;font-weight:700;color:#1f2937;">{count:,} {label}</div>'
+                f'<div style="font-size:11px;color:#64748b;">{hint}</div>'
+                '</div></div>'
+            )
+        priority_legend = ''.join([
+            _priority_legend('High', high, 'Immediate outreach', '#16864c'),
+            _priority_legend('Medium', medium, 'Targeted follow-up', '#d38a20'),
+            _priority_legend('Low', low, 'Nurture / monitor', '#bd4242'),
         ])
 
         # Four compact KPI cards, matching the Current Batch Summary layout.
@@ -1978,16 +2290,58 @@ def lead_scoring_page(df=None):
                 unsafe_allow_html=True,
             )
             st.markdown(
-                '<div style="font-size:13px;font-weight:700;color:#475569;margin:9px 0;">'
-                'Priority distribution — accepted accounts</div>'
-                '<div style="display:flex;gap:12px;width:100%;margin-bottom:12px;">'
-                + priority_cards + '</div>',
+                '<div style="display:flex;align-items:center;justify-content:space-between;'
+                'gap:12px;margin:8px 0 4px;">'
+                '<span style="font-size:13px;font-weight:750;color:#334155;">'
+                'Priority Distribution</span>'
+                f'<span style="font-size:11px;color:#64748b;">{total_prioritized:,} accepted leads</span>'
+                '</div>'
+                + priority_bar
+                + '<div style="display:flex;gap:12px;margin:0 0 12px;">'
+                + priority_legend + '</div>',
                 unsafe_allow_html=True,
             )
             st.divider()
             st.markdown(
+                '<div style="font-size:15px;font-weight:750;color:#334155;margin:5px 0 7px;">'
+                '02 &nbsp; Excluded Leads &amp; Cleansing Reasons</div>'
+                '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">'
+                'Records excluded from scoring based on supplied junk flags and cleansing reasons.'
+                '</div>', unsafe_allow_html=True,
+            )
+            if batch_excluded:
+                rejection_html=[]
+                for _,reject in excluded.iterrows():
+                    company=html.escape(_v(reject,'Company Name','Unknown'))
+                    ident=html.escape(_v(reject,'Company ID',''))
+                    reason=html.escape(_v(reject,'Junk Reason','Reason not supplied'))
+                    rejection_html.append(
+                        '<tr style="border-top:1px solid #e5e7eb">'
+                        '<td style="padding:10px 12px;white-space:nowrap">' + ident + '</td>'
+                        '<td style="padding:10px 12px"><b>' + company + '</b></td>'
+                        '<td style="padding:10px 12px;color:#475569">' + reason + '</td>'
+                        '<td style="padding:10px 12px">'
+                        '<span style="color:#b91c1c;font-weight:700">Excluded</span></td>'
+                        '</tr>'
+                    )
+                st.markdown(
+                    '<div style="overflow-x:auto;border:1px solid #e2e8f0;'
+                    'border-radius:10px;margin-bottom:10px"><table style="width:100%;'
+                    'border-collapse:collapse;font-size:12px"><thead><tr '
+                    'style="background:#f8fafc;color:#475569;text-align:left">'
+                    '<th style="padding:10px">Lead ID</th>'
+                    '<th style="padding:10px">Company</th>'
+                    '<th style="padding:10px">Rejection reason</th>'
+                    '<th style="padding:10px">Status</th></tr></thead><tbody>'
+                    + ''.join(rejection_html) + '</tbody></table></div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.success('No leads were excluded in this batch.')
+            st.divider()
+            st.markdown(
                 '<div style="font-size:15px;font-weight:750;color:#334155;margin:5px 0 6px;">'
-                '02 &nbsp; Projected Platform Summary</div>'
+                '03 &nbsp; Projected Platform Summary</div>'
                 '<div style="font-size:12px;color:#64748b;margin-bottom:12px;">'
                 'Projected totals after inclusion of the current accepted lead batch.'
                 '</div>',
@@ -2005,21 +2359,14 @@ def lead_scoring_page(df=None):
                 "Excluded leads affect received counts only."
             )
             st.markdown(
-                '<div style="font-size:13px;font-weight:700;color:#334155;margin:12px 0 8px;">'
-                'CRM Integration Readiness</div>'
-                f'<div style="font-size:12px;color:#64748b;margin-bottom:8px;">'
-                f'{batch_accepted:,} accepted and prioritized leads are available for CSV export. '
-                'The accepted lead list is ready for export and CRM integration.' '</div>',
+                '<div style="font-size:15px;font-weight:750;color:#334155;margin:12px 0 8px;">'
+                '04 &nbsp; Download Batch Summary Report</div>',
                 unsafe_allow_html=True,
             )
-            download_col, _ = st.columns([2, 5])
-            with download_col:
-                st.download_button(
-                    label="⬇ Download CRM-Ready Leads",
-                    data=result_df.to_csv(index=False).encode("utf-8"),
-                    file_name="bant_prioritized_leads.csv",
-                    mime="text/csv",
-                    key="lead_final_crm_download",
-                    use_container_width=True,
-                    type="primary",
-                )
+            st.caption('The PDF contains the current batch results, completed processing stages, priority distribution and the five cleansing exclusions.')
+            _static_download(
+                'Lead_Qualification_Batch_Summary.pdf',
+                'Download Lead Qualification Summary (PDF)',
+                'application/pdf',
+                'lead_batch_summary_pdf_download',
+            )
