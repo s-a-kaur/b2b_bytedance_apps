@@ -1288,7 +1288,7 @@ progress.progress-inline::-moz-progress-bar {
 from copy import deepcopy
 import json
 
-SOURCE_FILE = "lead_prioritization_data.xlsx"
+SOURCE_FILE = "Lead_Prioritization_Data.xlsx"
 
 BANT_CATEGORIES = [
     {
