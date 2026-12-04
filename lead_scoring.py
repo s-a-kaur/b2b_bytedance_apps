@@ -2015,7 +2015,7 @@ def _render_completed_task(key, raw_df, valid_df, excluded_df, priority_df):
         components.html(_format_weights_to_html(),height=880,scrolling=True)
     else:
         components.html(_format_prioritization_table_html(priority_df),height=700,scrolling=True)
-        st.caption('Review the prioritized leads and download the CRM-ready Excel with enriched lead intelligence, contact details, BANT assessments and actionable sales insights')
+        st.caption('Review the ranked leads above, then download the CRM-ready Excel with firmographics, two contacts, technology, spend, intent, growth and priority rationale.')
         _static_download(
             'CRM_Ready_Lead_Prioritization_Review.xlsx',
             'Download CRM-Ready Lead List (Excel)',

@@ -1642,6 +1642,8 @@ def data_engineer_page():
             unsafe_allow_html=True,
         )
 
+        # A visible build tag proves which code version Streamlit actually loaded.
+        st.caption(f"Pipeline build: {ENRICHMENT_BUILD} | Upload runs only after clicking Run Enrichment")
 
         st.markdown(
             "<p class='panel-desc-left'>"
